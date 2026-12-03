@@ -305,14 +305,14 @@ queued → transcribing → summarizing → saving → completed
 
 ##### P2 工程验收：通过
 
-**实现提交**：P2.1 契约与存储、P2.2 音频与队列、P2.3 双服务与 IPC、P2.4 构建与打包，分四个提交落在 `feat/dev-stage2` 上。
+**实现提交**：P2.1 契约与存储、P2.2 音频与队列、P2.3 双服务与 IPC、P2.4 构建与打包，落在 `feat/dev-stage2` 的 `0214d22`（实现）、`3c6d27c`（交付记录）与 `d51ded4`（忽略工具产物目录）。
 
 **五条命令结果**
 
 | 命令 | 结果 |
 | --- | --- |
 | `npm ci` | 通过，无需放宽 peer 校验 |
-| `npm test` | 通过，85 项全部成功（0 失败） |
+| `npm test` | 通过，88 项全部成功（0 失败） |
 | `npm run lint` | 通过，`tsc --noEmit` 无错误 |
 | `npm run build` | 通过，渲染层产物 `dist/assets/index-*.js` 约 330 kB |
 | `npm run make -- --platform=win32 --arch=x64` | 通过，exit 0 |
@@ -354,14 +354,16 @@ queued → transcribing → summarizing → saving → completed
 
 窗口标题为「简记 MeetingDesk — 本地会议转写与结构化纪要」，`file://` 入口加载正常，`music-metadata` 已完整打入 `app.asar`（不依赖外部 `node_modules`）。
 
-**核心回归用例**（`npm test` 85 项，全部通过）
+**核心回归用例**（`npm test` 88 项，全部通过）
 
-- `tests/job-store.test.ts`（10 项）：写入与读取、写失败保留旧版本、损坏文件被报告且不覆盖其他有效记录、重启对账为 completed、重启对账为 interrupted 且保留检查点、已结束任务不被改写、非法内部 ID 被拒、摘要倒序
+- `tests/job-store.test.ts`（10 项）：写入与读取、写失败保留旧版本、损坏文件被报告且不覆盖其他有效记录、重启对账为 completed、重启对账为 interrupted 且保留检查点且不被反复改写、已结束任务不被改写、非法内部 ID 被拒、摘要倒序
 - `tests/audio.test.ts`（11 项）：合法 WAV/MP3 通过、非法扩展名、伪装扩展名、空文件、损坏音频、源文件缺失、时长低于下限、恰好等于下限、超过大小上限、两次校验哈希一致
-- `tests/job-queue.test.ts`（16 项）：完整状态机、多文件串行不并发、重复提交复用同一任务、缺密钥拒绝并报告 provider、纪要失败后重试不增加转写请求、取消后迟到结果不提交、重复取消、取消不存在任务、转写失败分类、重启对账两种情形、重选时 SHA-256 不一致被拒、快照不含路径与转写记录 ID、转写记录被清理、纪要检查点保留转写记录 ID、阶段耗时与 token 用量
-- `tests/cloud.test.ts`（24 项）：转写 URL 与 `xi-api-key` 鉴权、multipart 表单字段、不传语言代码、响应结构非法、NO_SPEECH、401 与 429 分类、纪要 Bearer 鉴权与严格 Schema、finish_reason 非 stop、非法 JSON、证据条目校验、summary 为空、删除转写记录 2xx/404/失败三态、两家模型列表鉴权隔离、模型列表 401、逐字稿拆段与异常
-- `tests/ipc-params.test.ts`（13 项）：UUID 校验、submit 的 consent 与 focus 与批次上限、cancel 与 retry 与 meeting 的非法 ID、非法选择 ID
+- `tests/job-queue.test.ts`（18 项）：完整状态机、多文件串行不并发、重复提交复用同一任务、缺密钥拒绝并报告 provider、纪要失败后重试不增加转写请求、取消后迟到结果不提交、重复取消、取消不存在任务、转写失败分类、转写内容校验失败按已取得 ID 清理、重启对账两种情形、重选与重试前源文件变更均被拒、快照不含路径与转写记录 ID、转写记录被清理、纪要检查点保留转写记录 ID、阶段耗时与 token 用量
+- `tests/cloud.test.ts`（25 项）：转写 URL 与 `xi-api-key` 鉴权、multipart 表单字段、不传语言代码、响应结构非法且保留转写记录 ID、NO_SPEECH、401 与 429 分类、纪要 Bearer 鉴权与严格 Schema、finish_reason 非 stop、非法 JSON、证据条目校验、summary 为空、删除转写记录 2xx/404/失败三态、两家模型列表鉴权隔离、模型列表 401、逐字稿拆段、段内时间回退与越界
+- `tests/ipc-params.test.ts`（12 项）：UUID 校验、submit 的 consent 与 focus 与批次上限、cancel 与 retry 与 meeting 的非法 ID、非法选择 ID
 - `tests/sender-validation.test.ts`（12 项，P1 既有）：窗口、主 frame、页面来源三项校验与全部拒绝分支
+
+**交付后自测修复（2026-12-03）**：对 P2 全链路复检后修复 7 处缺陷——阶段耗时被后续写入覆盖、转写内容校验失败时丢失 `transcription_id` 导致无法清理、段内时间回退漏检、重新选择文件未清空旧 ID 映射、队列落盘异常产生未处理拒绝、重试前未复核源文件哈希、`interrupted` 任务每次启动被重复改写。回归用例由 85 项增至 88 项。
 
 **安装包产物**
 

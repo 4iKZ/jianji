@@ -167,6 +167,8 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     });
     if (result.canceled) return [];
 
+    // 只保留最近一次选取的 ID 映射，旧路径不再留在主进程
+    ctx.selections.clear();
     const items: SelectionItem[] = [];
     for (const filePath of result.filePaths.slice(0, MAX_BATCH_FILES)) {
       const validated = await validateAudioFile(filePath);

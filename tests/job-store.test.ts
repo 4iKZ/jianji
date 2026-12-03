@@ -150,6 +150,10 @@ test('重启对账：未结束且无会议文件的任务标为 interrupted', ()
   const changed = store.reconcile();
   assert.equal(changed.length, 1);
   assert.equal(store.readJob(UUID_A)?.status, 'interrupted');
+
+  // interrupted 是等待用户重试的终态，再次启动不应反复改写
+  const again = store.reconcile();
+  assert.equal(again.length, 0);
 });
 
 test('重启对账保留最后有效检查点', () => {

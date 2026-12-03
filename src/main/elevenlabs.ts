@@ -40,11 +40,14 @@ export interface TranscribeResult {
 /** 转写失败。 */
 export class TranscribeError extends Error {
   readonly code: ErrorCode;
+  /** 已取得的转写记录 ID，非空时需要清理 */
+  readonly transcriptionId: string | null;
 
-  constructor(code: ErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string, transcriptionId: string | null = null) {
     super(message);
     this.name = 'TranscribeError';
     this.code = code;
+    this.transcriptionId = transcriptionId;
   }
 }
 
@@ -148,19 +151,19 @@ export async function transcribe(
       throw new TranscribeError('INVALID_MODEL_OUTPUT', '转写响应不是合法 JSON');
     }
 
-    // 先记录转写记录 ID，再校验内容
+    // 先记录转写记录 ID，再校验内容；失败时由调用方按该 ID 清理
     const transcriptionId = readTranscriptionId(body);
     const words = readWords(body);
     if (!words) {
-      throw new TranscribeError('INVALID_MODEL_OUTPUT', '转写响应缺少 words 列表');
+      throw new TranscribeError('INVALID_MODEL_OUTPUT', '转写响应缺少 words 列表', transcriptionId);
     }
 
     const built = buildTranscript(words, options.audioDurationMs ?? null);
     if (built.invalidReason === 'time_order') {
-      throw new TranscribeError('INVALID_MODEL_OUTPUT', '逐字稿时间顺序反常');
+      throw new TranscribeError('INVALID_MODEL_OUTPUT', '逐字稿时间顺序反常', transcriptionId);
     }
     if (built.invalidReason === 'beyond_duration') {
-      throw new TranscribeError('INVALID_MODEL_OUTPUT', '逐字稿时间超出录音时长');
+      throw new TranscribeError('INVALID_MODEL_OUTPUT', '逐字稿时间超出录音时长', transcriptionId);
     }
 
     let segments = built.segments;
@@ -172,7 +175,7 @@ export async function transcribe(
           : '';
       segments = buildTextOnlyTranscript(text);
       if (segments.length === 0) {
-        throw new TranscribeError('NO_SPEECH', '转写结果没有可用语音文本');
+        throw new TranscribeError('NO_SPEECH', '转写结果没有可用语音文本', transcriptionId);
       }
     }
 

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "简记 MeetingDesk — 会议录音转写与结构化纪要桌面应用（BYOK，Gemini 云端转写与纪要）",
+  "description": "简记 MeetingDesk — 会议录音转写与结构化纪要桌面应用（BYOK，ElevenLabs 转写与华贝纪要）",
   "author": "MeetingDesk Contributors",
   "main": ".vite/build/main.cjs",
   "scripts": {

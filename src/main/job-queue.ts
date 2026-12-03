@@ -293,6 +293,20 @@ export class JobQueue {
       await this.runner.processJob(job, entry.attemptId, controller.signal, (id, attempt) =>
         this.isStale(id, attempt)
       );
+    } catch {
+      // 落盘失败等异常不能中断队列或抛出未处理拒绝；
+      // 尽量标记失败，写不进去时保留原记录等待重启对账
+      try {
+        this.runner.failJob(
+          entry.jobId,
+          entry.attemptId,
+          'STORAGE_ERROR',
+          undefined,
+          (id, attempt) => this.isStale(id, attempt)
+        );
+      } catch {
+        // 记录仍无法写入，保留最近有效版本
+      }
     } finally {
       this.running = null;
       this.runningAbort = null;

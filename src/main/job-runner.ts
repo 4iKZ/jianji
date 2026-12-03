@@ -11,10 +11,10 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type { ErrorCode, Provider } from '../shared/jobs.ts';
-import { extensionForFile } from './audio.ts';
+import { extensionForFile, hashFile } from './audio.ts';
 import type { deleteTranscript, transcribe } from './elevenlabs.ts';
 import type { summarize } from './huabase.ts';
-import type { JobRecord, JobStore } from './job-store.ts';
+import type { JobRecord, JobStore, JobTimings } from './job-store.ts';
 
 /** 转写模型标识。 */
 export const MODEL_TRANSCRIPTION = 'scribe_v2';
@@ -38,6 +38,12 @@ export function readErrorCode(err: unknown): ErrorCode {
     return code as ErrorCode;
   }
   return 'SERVICE_ERROR';
+}
+
+/** 从异常中读取已取得的转写记录 ID。 */
+function readErrorTranscriptionId(err: unknown): string | null {
+  const value = (err as { transcriptionId?: unknown } | null)?.transcriptionId;
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
 /** 已知错误码集合。 */
@@ -72,14 +78,6 @@ export class JobRunner {
     return this.deps.store;
   }
 
-  /** 迟到结果判定：本次尝试已被取消或已被新尝试取代。 */
-  isStale(jobId: string, attemptId: string, cancelled: (jobId: string, attemptId: string) => boolean): boolean {
-    if (cancelled(jobId, attemptId)) return true;
-    const current = this.store.readJob(jobId);
-    if (!current) return true;
-    return current.attemptId !== attemptId;
-  }
-
   /** 合并补丁并写回任务记录。 */
   updateJob(jobId: string, patch: Partial<JobRecord>): void {
     const job = this.store.readJob(jobId);
@@ -103,6 +101,8 @@ export class JobRunner {
     isStale: (jobId: string, attemptId: string) => boolean
   ): Promise<void> {
     const jobId = job.jobId;
+    // 阶段耗时在多次 updateJob 之间累积，避免后一次写入覆盖前一次
+    let timings: JobTimings = { ...job.timings };
 
     // 已有纪要检查点时直接写盘，无需密钥
     if (job.minutes) {
@@ -130,6 +130,19 @@ export class JobRunner {
         updatedAt: new Date().toISOString(),
       });
 
+      // 开始上传前复核源文件，避免把已变更的内容发给收费接口
+      let currentSha256: string;
+      try {
+        currentSha256 = await hashFile(job.sourcePath);
+      } catch {
+        this.failJob(jobId, attemptId, 'SOURCE_UNAVAILABLE', undefined, isStale);
+        return;
+      }
+      if (currentSha256 !== job.sha256) {
+        this.failJob(jobId, attemptId, 'INVALID_INPUT', undefined, isStale);
+        return;
+      }
+
       const startedAt = Date.now();
       try {
         const result = await this.deps.transcribeFn(
@@ -155,12 +168,10 @@ export class JobRunner {
           processedAudioMs: result.processedAudioMs ?? undefined,
           requestMeta: result.requestMeta,
         };
+        timings = { ...timings, transcriptionMs: Date.now() - startedAt };
         this.updateJob(jobId, {
           transcript,
-          timings: {
-            ...job.timings,
-            transcriptionMs: Date.now() - startedAt,
-          },
+          timings,
           updatedAt: new Date().toISOString(),
         });
         segments = result.segments;
@@ -169,6 +180,11 @@ export class JobRunner {
           await this.scheduleCleanup(jobId, result.transcriptionId, elevenKey);
         }
       } catch (err) {
+        // 已取得转写记录 ID 的失败路径同样需要清理
+        const transcriptionId = readErrorTranscriptionId(err);
+        if (transcriptionId) {
+          await this.scheduleCleanup(jobId, transcriptionId, elevenKey);
+        }
         if (isStale(jobId, attemptId)) return;
         this.failJob(jobId, attemptId, readErrorCode(err), 'elevenlabs', isStale);
         return;
@@ -194,15 +210,16 @@ export class JobRunner {
       const result = await this.deps.summarizeFn(segments, job.focus, huabaseKey, { signal });
       if (isStale(jobId, attemptId)) return;
       minutes = result.minutes;
+      timings = {
+        ...timings,
+        summarizationMs: Date.now() - startedAt,
+        ...(result.usage ? { tokenUsage: result.usage } : {}),
+      };
       // 纪要通过校验后先落到任务检查点，逐字稿检查点原样保留
       this.updateJob(jobId, {
         minutes,
         transcript,
-        timings: {
-          ...job.timings,
-          summarizationMs: Date.now() - startedAt,
-          ...(result.usage ? { tokenUsage: result.usage } : {}),
-        },
+        timings,
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {

@@ -77,6 +77,8 @@ export function buildTranscript(
   let current: { text: string; startMs: number | null; speaker: string | null } | null = null;
   let currentFirstStartMs: number | null = null;
   let currentSpeakerKey: string | null = null;
+  /** 上一个词项的起始时间，用于检查段内时间是否回退 */
+  let lastStartMs: number | null = null;
 
   const flush = (): void => {
     if (!current) return;
@@ -95,15 +97,11 @@ export function buildTranscript(
   };
 
   for (const item of items) {
-    // 时间顺序反常
-    if (
-      item.startMs !== null &&
-      current !== null &&
-      current.startMs !== null &&
-      item.startMs < current.startMs
-    ) {
+    // 时间顺序反常：与上一个词项比较，而不是与片段首词比较
+    if (item.startMs !== null && lastStartMs !== null && item.startMs < lastStartMs) {
       return { segments: [], invalidReason: 'time_order' };
     }
+    if (item.startMs !== null) lastStartMs = item.startMs;
     // 词时间超出录音时长
     if (
       item.startMs !== null &&

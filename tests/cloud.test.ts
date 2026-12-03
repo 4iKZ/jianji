@@ -132,12 +132,12 @@ test('转写不带语言代码，由服务自动检测', async () => {
   assert.equal(form.get('language_code'), null);
 });
 
-test('转写响应结构不合法时归为 INVALID_MODEL_OUTPUT', async () => {
+test('转写响应结构不合法时归为 INVALID_MODEL_OUTPUT 并保留转写记录 ID', async () => {
   const calls: FakeCall[] = [];
   const doFetch = fakeFetch(calls, () => ({
     ok: true,
     status: 200,
-    body: { text: '缺少 words' },
+    body: { transcription_id: 'tr-9', text: '缺少 words' },
   }));
 
   await assert.rejects(
@@ -145,6 +145,8 @@ test('转写响应结构不合法时归为 INVALID_MODEL_OUTPUT', async () => {
     (err: unknown) => {
       assert.ok(err instanceof TranscribeError);
       assert.equal(err.code, 'INVALID_MODEL_OUTPUT');
+      // 已拿到 ID 的失败路径必须能交给调用方清理
+      assert.equal(err.transcriptionId, 'tr-9');
       return true;
     }
   );
@@ -425,6 +427,15 @@ test('逐字稿时间顺序反常时给出原因', () => {
   const built = buildTranscript([
     { text: '后', type: 'word', start: 5, end: 6, speaker_id: null },
     { text: '前', type: 'word', start: 1, end: 2, speaker_id: null },
+  ]);
+  assert.equal(built.invalidReason, 'time_order');
+});
+
+test('逐字稿段内时间回退时给出原因', () => {
+  const built = buildTranscript([
+    { text: '一', type: 'word', start: 0, end: 1, speaker_id: null },
+    { text: '二', type: 'word', start: 10, end: 11, speaker_id: null },
+    { text: '三', type: 'word', start: 5, end: 6, speaker_id: null },
   ]);
   assert.equal(built.invalidReason, 'time_order');
 });

@@ -241,7 +241,8 @@ export class JobStore {
       if (
         job.status !== 'completed' &&
         job.status !== 'failed' &&
-        job.status !== 'cancelled'
+        job.status !== 'cancelled' &&
+        job.status !== 'interrupted'
       ) {
         const fixed: JobRecord = {
           ...job,

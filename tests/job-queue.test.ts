@@ -52,6 +52,8 @@ interface Calls {
 function makeEnv(options: {
   summarizeFails?: boolean;
   transcribeThrows?: boolean;
+  /** 在拿到转写记录 ID 后内容校验失败，用于验证清理 */
+  transcribeInvalidId?: string;
   keys?: { elevenlabs?: string | null; huabase?: string | null };
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meetingdesk-queue-'));
@@ -87,6 +89,15 @@ function makeEnv(options: {
       if (options.transcribeThrows) {
         const err = new Error('boom') as Error & { code: string };
         err.code = 'SERVICE_ERROR';
+        throw err;
+      }
+      if (options.transcribeInvalidId) {
+        const err = new Error('invalid output') as Error & {
+          code: string;
+          transcriptionId?: string;
+        };
+        err.code = 'INVALID_MODEL_OUTPUT';
+        err.transcriptionId = options.transcribeInvalidId;
         throw err;
       }
       return {
@@ -279,6 +290,24 @@ test('转写失败时任务标为 failed 并记录 provider', async () => {
   assert.equal(snap.errorProvider, 'elevenlabs');
 });
 
+test('转写内容校验失败时按已取得的 ID 清理转写记录', async () => {
+  const { queue, calls, store, selections } = makeEnv({ transcribeInvalidId: 'tr-invalid' });
+  const selectionId = await registerFixture(selections, 'sample.wav');
+
+  queue.submit({ selectionIds: [selectionId], focus: 'summary', consent: true });
+  await settle(queue);
+
+  const snap = queue.list()[0];
+  assert.equal(snap.status, 'failed');
+  assert.equal(snap.errorCode, 'INVALID_MODEL_OUTPUT');
+  assert.equal(calls.deleteTranscript, 1);
+
+  // 清理结果落到任务记录，保留 ID 以便失败时下次启动再试
+  const job = store.readJob(snap.jobId)!;
+  assert.equal(job.cleanup?.transcriptionId, 'tr-invalid');
+  assert.equal(job.cleanup?.status, 'deleted');
+});
+
 test('重启后未完成任务被标为 interrupted 并保留检查点', async () => {
   const { queue, store, selections } = makeEnv();
   const selectionId = await registerFixture(selections, 'sample.wav');
@@ -324,6 +353,37 @@ test('重试需要重新选择时，SHA-256 不一致被拒绝', async () => {
   assert.equal(retry.code, 'INVALID_INPUT');
 });
 
+test('重试前源文件已变更时不上传', async () => {
+  const { queue, calls, selections } = makeEnv({ transcribeThrows: true });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meetingdesk-src-'));
+  const sourcePath = path.join(dir, 'sample.wav');
+  fs.copyFileSync(path.join(FIXTURES, 'sample.wav'), sourcePath);
+
+  const validated = await validateAudioFile(sourcePath);
+  assert.equal(validated.ok, true);
+  if (!validated.ok) throw new Error('unreachable');
+  selections.add('sel-changed', validated.audio);
+
+  const outcome = queue.submit({
+    selectionIds: ['sel-changed'],
+    focus: 'summary',
+    consent: true,
+  });
+  await settle(queue);
+  assert.equal(calls.transcribe, 1);
+
+  // 原文件内容变化后重试，必须在上传前被拒绝
+  fs.appendFileSync(sourcePath, Buffer.from([0]));
+  const retry = queue.retry({ jobId: outcome.results[0].jobId!, consent: true });
+  assert.equal(retry.ok, true);
+  await settle(queue);
+
+  assert.equal(calls.transcribe, 1);
+  const snap = queue.list()[0];
+  assert.equal(snap.status, 'failed');
+  assert.equal(snap.errorCode, 'INVALID_INPUT');
+});
+
 test('任务快照不包含真实路径与转写记录 ID', async () => {
   const { queue, selections } = makeEnv();
   const selectionId = await registerFixture(selections, 'sample.wav');
@@ -367,7 +427,9 @@ test('会议记录各阶段耗时与 token 用量', async () => {
   const meeting = store.readMeeting(outcome.results[0].meetingId!)!;
   assert.equal(meeting.generation.transcriptionModel, 'scribe_v2');
   assert.equal(meeting.generation.minutesModel, 'qwen3.8-27b');
-  assert.ok(meeting.generation.transcriptionDurationMs >= 0);
-  assert.ok(meeting.generation.summarizationDurationMs >= 0);
+  // 两个阶段都实际执行过，耗时不能被后续阶段覆盖为 0
+  assert.ok(meeting.generation.transcriptionDurationMs >= 1);
+  assert.ok(meeting.generation.summarizationDurationMs >= 1);
+  assert.equal(meeting.generation.tokenUsage?.totalTokens, 150);
   assert.equal(meeting.generation.processedAudioMs, 1000);
 });

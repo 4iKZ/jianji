@@ -163,7 +163,9 @@ if (!gotLock) {
     // 启动时只修复状态并处理待删除的转写记录，不自动开始收费任务
     jobStore.init();
     jobStore.reconcile();
-    void jobQueue.processPendingCleanups();
+    void jobQueue.processPendingCleanups().catch(() => {
+      // 清理结果无法落盘时保留记录，下次启动再试
+    });
 
     mainWindow = createWindow();
 
