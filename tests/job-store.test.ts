@@ -99,6 +99,19 @@ test('损坏文件被报告，其他有效记录仍可列出', () => {
   assert.equal(store.corruptions[0].id, UUID_B);
 });
 
+test('只有版本号的 JSON 不会被当成有效任务或会议', () => {
+  const { store, dir } = tempStore();
+  for (const folder of ['jobs', 'meetings']) {
+    fs.writeFileSync(path.join(dir, 'data-v1', folder, `${UUID_A}.json`), '{"schemaVersion":1}');
+  }
+
+  store.init();
+  assert.deepEqual(store.listJobs(), []);
+  assert.deepEqual(store.listMeetingSummaries(), []);
+  assert.equal(store.readMeeting(UUID_A), null);
+  assert.equal(store.corruptions.length, 2);
+});
+
 test('损坏的会议文件保留原样且不被覆盖', () => {
   const { store, dir } = tempStore();
   const badPath = path.join(dir, 'data-v1', 'meetings', `${UUID_A}.json`);

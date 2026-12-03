@@ -85,22 +85,40 @@ export class JobStore {
         continue;
       }
       try {
-        this.readJsonFile(path.join(dir, name));
+        this.readJsonFile(path.join(dir, name), kind, id);
       } catch (err) {
         this.report(kind, id, err instanceof Error ? err.message : '无法解析');
       }
     }
   }
 
-  private readJsonFile(filePath: string): unknown {
+  private readJsonFile(filePath: string, kind: CorruptionReport['kind'], id: string): unknown {
     const raw = fs.readFileSync(filePath, 'utf8');
-    const parsed = JSON.parse(raw) as unknown;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
     if (
       typeof parsed !== 'object' ||
       parsed === null ||
-      (parsed as { schemaVersion?: unknown }).schemaVersion !== SCHEMA_VERSION
+      parsed.schemaVersion !== SCHEMA_VERSION
     ) {
       throw new Error('schemaVersion 不受支持');
+    }
+    if (parsed.meetingId !== id || parsed.jobId !== id ||
+        typeof parsed.createdAt !== 'string' || typeof parsed.fileName !== 'string') {
+      throw new Error('记录 ID 或公共字段无效');
+    }
+    if (kind === 'job') {
+      if (typeof parsed.attemptId !== 'string' || typeof parsed.status !== 'string' ||
+          typeof parsed.selectionId !== 'string') {
+        throw new Error('任务字段无效');
+      }
+    } else {
+      const minutes = parsed.minutes as Partial<MeetingRecord['minutes']> | null | undefined;
+      if (typeof parsed.title !== 'string' || !Array.isArray(parsed.transcript) ||
+          !parsed.generation || typeof minutes?.summary !== 'string' ||
+          !Array.isArray(minutes.decisions) || !Array.isArray(minutes.actionItems) ||
+          !Array.isArray(minutes.risks) || !Array.isArray(minutes.openQuestions)) {
+        throw new Error('会议字段无效');
+      }
     }
     return parsed;
   }
@@ -133,7 +151,7 @@ export class JobStore {
     const filePath = this.jobPath(jobId);
     if (!fs.existsSync(filePath)) return null;
     try {
-      return this.readJsonFile(filePath) as JobRecord;
+      return this.readJsonFile(filePath, 'job', jobId) as JobRecord;
     } catch {
       return null;
     }
@@ -170,7 +188,7 @@ export class JobStore {
       const filePath = path.join(dir, name);
       try {
         if (!isValidInternalId(id)) throw new Error('文件名不是合法内部 ID');
-        out.push(this.readJsonFile(filePath) as T);
+        out.push(this.readJsonFile(filePath, kind, id) as T);
       } catch (err) {
         this.report(kind, id, err instanceof Error ? err.message : '无法解析');
       }
@@ -180,7 +198,9 @@ export class JobStore {
 
   /** 写入会议文件。 */
   writeMeeting(meeting: MeetingRecord): void {
-    this.writeJsonFile(this.meetingPath(meeting.meetingId), meeting);
+    const filePath = this.meetingPath(meeting.meetingId);
+    if (fs.existsSync(filePath)) this.readJsonFile(filePath, 'meeting', meeting.meetingId);
+    this.writeJsonFile(filePath, meeting);
   }
 
   /** 读取会议文件。 */
@@ -189,7 +209,7 @@ export class JobStore {
     const filePath = this.meetingPath(meetingId);
     if (!fs.existsSync(filePath)) return null;
     try {
-      return this.readJsonFile(filePath) as MeetingRecord;
+      return this.readJsonFile(filePath, 'meeting', meetingId) as MeetingRecord;
     } catch {
       return null;
     }

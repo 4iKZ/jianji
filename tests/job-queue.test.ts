@@ -54,6 +54,7 @@ function makeEnv(options: {
   transcribeThrows?: boolean;
   /** 在拿到转写记录 ID 后内容校验失败，用于验证清理 */
   transcribeInvalidId?: string;
+  beforeDelete?: () => Promise<void>;
   keys?: { elevenlabs?: string | null; huabase?: string | null };
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meetingdesk-queue-'));
@@ -122,6 +123,7 @@ function makeEnv(options: {
     },
     deleteTranscriptFn: async () => {
       calls.deleteTranscript += 1;
+      await options.beforeDelete?.();
       return { status: 'deleted' as const };
     },
   });
@@ -218,6 +220,45 @@ test('缺少密钥时拒绝提交并报告 provider', async () => {
   assert.equal(outcome.results[0].code, 'MISSING_KEY');
   assert.equal(outcome.results[0].provider, 'elevenlabs');
   assert.equal(queue.list().length, 0);
+});
+
+test('失败后重复提交同一选择不会再次调用收费接口', async () => {
+  const { queue, calls, selections } = makeEnv({ transcribeThrows: true });
+  const selectionId = await registerFixture(selections, 'sample.wav');
+  const request = { selectionIds: [selectionId], focus: 'summary' as const, consent: true };
+  const first = queue.submit(request).results[0];
+  await settle(queue);
+
+  assert.equal(queue.submit(request).results[0].jobId, first.jobId);
+  await settle(queue);
+  assert.equal(calls.transcribe, 1);
+});
+
+test('转写记录清理期间取消后不再发送逐字稿', async () => {
+  let signalCleanupStarted!: () => void;
+  let resumeCleanup!: () => void;
+  const cleanupStarted = new Promise<void>((resolve) => { signalCleanupStarted = resolve; });
+  const cleanupPaused = new Promise<void>((resolve) => { resumeCleanup = resolve; });
+  const { queue, store, calls, selections } = makeEnv({
+    beforeDelete: () => {
+      signalCleanupStarted();
+      return cleanupPaused;
+    },
+  });
+  const selectionId = await registerFixture(selections, 'sample.wav');
+  const outcome = queue.submit({ selectionIds: [selectionId], focus: 'summary', consent: true });
+  const jobId = outcome.results[0].jobId!;
+  await cleanupStarted;
+  const statusWhileDeleting = store.readJob(jobId)?.cleanup?.status;
+  const result = queue.cancel({ jobId });
+  resumeCleanup();
+  await settle(queue);
+
+  assert.deepEqual(result, { ok: true });
+  assert.equal(calls.summarize, 0);
+  assert.equal(queue.list()[0].status, 'cancelled');
+  assert.equal(statusWhileDeleting, 'pending');
+  assert.equal(queue.list()[0].mayHaveBeenCharged, true);
 });
 
 test('纪要失败后重试不增加转写请求次数', async () => {

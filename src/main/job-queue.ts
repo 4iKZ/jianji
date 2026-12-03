@@ -59,8 +59,6 @@ export class JobQueue {
   private running: QueueEntry | null = null;
   /** 正在处理任务的取消信号 */
   private runningAbort: AbortController | null = null;
-  /** 已取消的任务 ID。迟到结果不得覆盖这些任务的状态 */
-  private readonly cancelledAttempts = new Set<string>();
 
   constructor(deps: JobQueueDeps) {
     this.deps = deps;
@@ -111,16 +109,10 @@ export class JobQueue {
     const hasHuabase = this.deps.getKey('huabase') !== null;
 
     for (const selectionId of request.selectionIds) {
-      const selection = this.deps.selections.getInternal(selectionId);
-      if (!selection) {
-        results.push({ selectionId, fileName: '', code: 'INVALID_INPUT' });
-        continue;
-      }
-
       // 重复提交复用同一任务
       const existing = this.store
         .listJobs()
-        .find((job) => job.selectionId === selectionId && job.status !== 'failed');
+        .find((job) => job.selectionId === selectionId);
       if (existing) {
         results.push({
           selectionId,
@@ -131,13 +123,19 @@ export class JobQueue {
         continue;
       }
 
+      const selection = this.deps.selections.getInternal(selectionId);
+      if (!selection) {
+        results.push({ selectionId, fileName: '', code: 'INVALID_INPUT' });
+        continue;
+      }
+
       // 新任务需要两把密钥
       if (!hasEleven || !hasHuabase) {
         results.push({
           selectionId,
           fileName: selection.fileName,
           code: 'MISSING_KEY',
-          ...(hasEleven ? {} : { provider: 'elevenlabs' as Provider }),
+          provider: hasEleven ? 'huabase' : 'elevenlabs',
         });
         continue;
       }
@@ -197,8 +195,12 @@ export class JobQueue {
     if (job.status === 'cancelled') return { ok: true };
     if (job.status === 'failed') return { ok: false, code: 'TOO_LATE' };
 
-    // 标记本次尝试作废，迟到结果不得再提交
-    this.cancelledAttempts.add(`${job.jobId}:${job.attemptId}`);
+    this.runner.updateJob(job.jobId, {
+      status: 'cancelled',
+      updatedAt: new Date().toISOString(),
+      mayHaveBeenCharged:
+        job.mayHaveBeenCharged || job.status === 'transcribing' || job.status === 'summarizing',
+    });
 
     if (this.running?.jobId === job.jobId) {
       this.runningAbort?.abort();
@@ -207,10 +209,6 @@ export class JobQueue {
       if (index >= 0) this.pending.splice(index, 1);
     }
 
-    this.runner.updateJob(job.jobId, {
-      status: 'cancelled',
-      updatedAt: new Date().toISOString(),
-    });
     return { ok: true };
   }
 
@@ -316,10 +314,9 @@ export class JobQueue {
 
   /** 迟到结果判定：本次尝试已被取消或已被新尝试取代。 */
   private isStale(jobId: string, attemptId: string): boolean {
-    if (this.cancelledAttempts.has(`${jobId}:${attemptId}`)) return true;
     const current = this.store.readJob(jobId);
     if (!current) return true;
-    return current.attemptId !== attemptId;
+    return current.status === 'cancelled' || current.attemptId !== attemptId;
   }
 
   /**

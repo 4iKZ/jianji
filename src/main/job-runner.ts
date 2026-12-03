@@ -138,6 +138,7 @@ export class JobRunner {
         this.failJob(jobId, attemptId, 'SOURCE_UNAVAILABLE', undefined, isStale);
         return;
       }
+      if (isStale(jobId, attemptId)) return;
       if (currentSha256 !== job.sha256) {
         this.failJob(jobId, attemptId, 'INVALID_INPUT', undefined, isStale);
         return;
@@ -191,7 +192,7 @@ export class JobRunner {
       }
     }
 
-    if (!segments || !transcript) return;
+    if (!segments || !transcript || isStale(jobId, attemptId)) return;
 
     const huabaseKey = this.deps.getKey('huabase');
     if (!huabaseKey) {
@@ -309,7 +310,7 @@ export class JobRunner {
     // 结果未知的收费请求可能已计费
     if (
       (code === 'TIMEOUT' || code === 'NETWORK' || code === 'SERVICE_ERROR') &&
-      current.status === 'transcribing'
+      (current.status === 'transcribing' || current.status === 'summarizing')
     ) {
       patch.mayHaveBeenCharged = true;
     }
@@ -326,6 +327,15 @@ export class JobRunner {
     transcriptionId: string,
     apiKey: string
   ): Promise<void> {
+    const current = this.store.readJob(jobId);
+    if (!current) return;
+    const cleanup = {
+      transcriptionId,
+      keyFingerprint: fingerprint(apiKey),
+      attempts: (current.cleanup?.transcriptionId === transcriptionId ? current.cleanup.attempts : 0) + 1,
+    };
+    this.updateJob(jobId, { cleanup: { ...cleanup, status: 'pending' } });
+
     let result: { status: 'deleted' | 'unknown'; reason?: string };
     try {
       result = await this.deps.deleteTranscriptFn(transcriptionId, apiKey);
@@ -333,14 +343,11 @@ export class JobRunner {
       result = { status: 'unknown', reason: '请求失败，结果未知' };
     }
 
-    const current = this.store.readJob(jobId);
-    if (!current) return;
+    if (this.store.readJob(jobId)?.cleanup?.transcriptionId !== transcriptionId) return;
     this.updateJob(jobId, {
       cleanup: {
+        ...cleanup,
         status: result.status === 'deleted' ? 'deleted' : 'unknown',
-        transcriptionId,
-        keyFingerprint: fingerprint(apiKey),
-        attempts: (current.cleanup?.attempts ?? 0) + 1,
       },
       ...(result.status === 'unknown' ? { updatedAt: new Date().toISOString() } : {}),
     });
