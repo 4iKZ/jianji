@@ -1,0 +1,207 @@
+/**
+ * job-store 针对性回归测试。
+ *
+ * 覆盖 P2.1 门槛：
+ * - 写失败保留旧版本
+ * - 单条损坏可报告，列表仍返回其他有效记录
+ * - 存在会议记录时对账为完成
+ *
+ * 运行：node --experimental-strip-types --test tests/job-store.test.ts
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { JobStore, type JobRecord } from '../src/main/job-store.ts';
+import type { Minutes } from '../src/shared/jobs.ts';
+
+const UUID_A = '11111111-1111-4111-8111-111111111111';
+const UUID_B = '22222222-2222-4222-8222-222222222222';
+
+const MINUTES: Minutes = {
+  summary: '测试摘要',
+  decisions: [],
+  actionItems: [],
+  risks: [],
+  openQuestions: [],
+};
+
+function makeJob(overrides: Partial<JobRecord> = {}): JobRecord {
+  return {
+    schemaVersion: 1,
+    jobId: UUID_A,
+    meetingId: UUID_A,
+    fileName: 'sample.wav',
+    focus: 'summary',
+    status: 'queued',
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+    bytes: 32044,
+    durationMs: 1000,
+    mime: 'audio/wav',
+    sha256: 'a'.repeat(64),
+    selectionId: 'sel-1',
+    sourcePath: 'C:\\audio\\sample.wav',
+    mayHaveBeenCharged: false,
+    attemptId: 'attempt-1',
+    ...overrides,
+  };
+}
+
+function tempStore(): { store: JobStore; dir: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meetingdesk-store-'));
+  const store = new JobStore(dir);
+  store.init();
+  return { store, dir };
+}
+
+test('写入与读取任务记录', () => {
+  const { store } = tempStore();
+  store.writeJob(makeJob());
+  const read = store.readJob(UUID_A);
+  assert.ok(read);
+  assert.equal(read.fileName, 'sample.wav');
+  assert.equal(read.sha256, 'a'.repeat(64));
+});
+
+test('写入失败时保留上一版本', () => {
+  const { store, dir } = tempStore();
+  store.writeJob(makeJob({ fileName: 'first.wav' }));
+
+  // 让临时文件路径不可写，使写入在替换前失败
+  const tmpPath = path.join(dir, 'data-v1', 'jobs', `${UUID_A}.json.tmp`);
+  fs.mkdirSync(tmpPath);
+
+  assert.throws(() => store.writeJob(makeJob({ fileName: 'second.wav' })));
+
+  // 正式文件仍是上一次的有效版本
+  const read = store.readJob(UUID_A);
+  assert.equal(read?.fileName, 'first.wav');
+});
+
+test('损坏文件被报告，其他有效记录仍可列出', () => {
+  const { store, dir } = tempStore();
+  store.writeJob(makeJob());
+  store.writeJob(makeJob({ jobId: UUID_B, meetingId: UUID_B }));
+
+  const badPath = path.join(dir, 'data-v1', 'jobs', `${UUID_B}.json`);
+  fs.writeFileSync(badPath, '{ not json', 'utf8');
+
+  // 重新扫描，等价于重启后发现损坏记录
+  store.init();
+
+  const jobs = store.listJobs();
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].jobId, UUID_A);
+  assert.equal(store.corruptions.length, 1);
+  assert.equal(store.corruptions[0].kind, 'job');
+  assert.equal(store.corruptions[0].id, UUID_B);
+});
+
+test('损坏的会议文件保留原样且不被覆盖', () => {
+  const { store, dir } = tempStore();
+  const badPath = path.join(dir, 'data-v1', 'meetings', `${UUID_A}.json`);
+  fs.writeFileSync(badPath, '{ broken', 'utf8');
+
+  // 重新扫描，等价于重启后发现损坏记录
+  store.init();
+  assert.equal(store.corruptions.length, 1);
+  assert.equal(store.corruptions[0].kind, 'meeting');
+
+  store.writeJob(makeJob());
+
+  assert.equal(store.readMeeting(UUID_A), null);
+  assert.equal(fs.readFileSync(badPath, 'utf8'), '{ broken');
+});
+
+test('重启对账：存在会议文件的任务对账为 completed', () => {
+  const { store } = tempStore();
+  store.writeJob(makeJob({ status: 'summarizing' }));
+  store.writeMeeting({
+    schemaVersion: 1,
+    meetingId: UUID_A,
+    jobId: UUID_A,
+    title: '测试会议',
+    fileName: 'sample.wav',
+    mime: 'audio/wav',
+    durationMs: 1000,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    transcript: [],
+    minutes: MINUTES,
+    generation: {
+      transcriptionModel: 'scribe_v2',
+      minutesModel: 'qwen3.8-27b',
+      transcriptionDurationMs: 10,
+      summarizationDurationMs: 20,
+      createdAt: '2026-12-03T00:00:00.000Z',
+    },
+  });
+
+  const changed = store.reconcile();
+  assert.equal(changed.length, 1);
+  assert.equal(store.readJob(UUID_A)?.status, 'completed');
+});
+
+test('重启对账：未结束且无会议文件的任务标为 interrupted', () => {
+  const { store } = tempStore();
+  store.writeJob(makeJob({ status: 'transcribing' }));
+
+  const changed = store.reconcile();
+  assert.equal(changed.length, 1);
+  assert.equal(store.readJob(UUID_A)?.status, 'interrupted');
+});
+
+test('重启对账保留最后有效检查点', () => {
+  const { store } = tempStore();
+  store.writeJob(
+    makeJob({
+      status: 'summarizing',
+      transcript: { segments: [{ id: 's0001', startMs: 0, speaker: 'S1', text: '你好' }] },
+    })
+  );
+
+  store.reconcile();
+  const job = store.readJob(UUID_A);
+  assert.equal(job?.status, 'interrupted');
+  assert.equal(job?.transcript?.segments.length, 1);
+});
+
+test('已结束任务不被对账改写', () => {
+  const { store } = tempStore();
+  store.writeJob(makeJob({ status: 'failed' }));
+  const changed = store.reconcile();
+  assert.equal(changed.length, 0);
+  assert.equal(store.readJob(UUID_A)?.status, 'failed');
+});
+
+test('非法内部 ID 不被接受', () => {
+  const { store } = tempStore();
+  assert.equal(store.readJob('../../escape'), null);
+  assert.equal(store.readMeeting('../secrets'), null);
+  assert.throws(() => store.writeJob(makeJob({ jobId: '../escape' })));
+});
+
+test('会议摘要按创建时间倒序', () => {
+  const { store } = tempStore();
+  const base = {
+    schemaVersion: 1 as const,
+    fileName: 'a.wav',
+    mime: 'audio/wav',
+    durationMs: 1000,
+    transcript: [],
+    minutes: MINUTES,
+    generation: {
+      transcriptionModel: 'scribe_v2',
+      minutesModel: 'qwen3.8-27b',
+      transcriptionDurationMs: 1,
+      summarizationDurationMs: 1,
+      createdAt: '2026-12-03T00:00:00.000Z',
+    },
+  };
+  store.writeMeeting({ ...base, meetingId: UUID_A, jobId: UUID_A, title: '早', createdAt: '2026-12-01T00:00:00.000Z' });
+  store.writeMeeting({ ...base, meetingId: UUID_B, jobId: UUID_B, title: '晚', createdAt: '2026-12-02T00:00:00.000Z' });
+
+  const list = store.listMeetingSummaries();
+  assert.deepEqual(list.map((m) => m.title), ['晚', '早']);
+});

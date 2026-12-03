@@ -1,27 +1,24 @@
 /**
  * Electron 主进程入口。
  *
- * 职责：窗口管理、安全设置、CSP、凭据 IPC、外部导航与新窗口拦截。
- * 真实的云处理（Gemini 转写/纪要）和本地存储在 P2 接入。
+ * 职责：窗口管理、安全设置、CSP、任务队列装配、外部导航与新窗口拦截。
+ * IPC 处理器在 ipc-handlers.ts 注册。
  *
  * 安全约束（遵循 Electron 安全指南）：
  * - contextIsolation: true，预加载运行在隔离世界
  * - sandbox: true，nodeIntegration: false
  * - 生产环境限制 CSP、外部导航和新窗口
- * - 所有 IPC handler 校验发送窗口和参数
+ * - 所有 IPC handler 校验发送窗口、主 frame、页面来源和参数
  * - 渲染进程用文本渲染模型输出，模型内容不进入脚本或 HTML 执行环境
  */
-import { app, BrowserWindow, session, ipcMain } from 'electron';
+import { app, BrowserWindow, session } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { IPC } from '../shared/ipc-channels';
-import type {
-  CredentialStatus,
-  OperationResult,
-  TestKeyResult,
-} from '../shared/credentials';
-import { CredentialStore } from './credentials';
-import { validateSender } from './sender-validation';
+import { CredentialStore } from './credentials.ts';
+import { registerIpcHandlers } from './ipc-handlers.ts';
+import { JobQueue } from './job-queue.ts';
+import { JobStore } from './job-store.ts';
+import { SelectionRegistry } from './selection.ts';
 
 // @electron-forge/plugin-vite 在构建时注入的常量。
 // 渲染进程名为 main_window → MAIN_WINDOW_VITE_DEV_SERVER_URL / MAIN_WINDOW_VITE_NAME
@@ -33,6 +30,14 @@ const rendererEntryUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL
   : pathToFileURL(path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`));
 
 const credentialStore = new CredentialStore();
+const jobStore = new JobStore(app.getPath('userData'));
+const selections = new SelectionRegistry();
+const jobQueue = new JobQueue({
+  store: jobStore,
+  selections,
+  getKey: (provider) => credentialStore.load(provider),
+});
+
 let mainWindow: BrowserWindow | null = null;
 
 function createWindow(): BrowserWindow {
@@ -130,92 +135,6 @@ function setupContentSecurityPolicy(): void {
   });
 }
 
-/**
- * 注册 IPC 处理器。
- *
- * 每个 handler 统一校验：
- * - 发送者必须是主窗口（防止其他窗口或 frame 调用）
- * - 发送 frame 必须是主 frame（防止子 frame 调用）
- * - 来源页面必须是预期入口（生产：本地打包页面；开发：Vite dev server）
- * - 参数类型与长度
- *
- * 缺少 frame、子 frame、其他窗口或非预期页面应被拒绝，
- * 且不能读取状态或修改凭据。
- */
-function registerIpcHandlers(): void {
-  const validationEnv = (): Parameters<typeof validateSender>[0] => ({
-    mainWindow,
-    expectedUrl: rendererEntryUrl,
-  });
-
-  ipcMain.handle(
-    IPC.GET_CREDENTIAL_STATUS,
-    (event): CredentialStatus => {
-      if (validateSender(validationEnv(), event)) return { configured: false };
-      return { configured: credentialStore.isConfigured() };
-    }
-  );
-
-  ipcMain.handle(
-    IPC.SAVE_API_KEY,
-    (event, apiKey: unknown): OperationResult => {
-      const err = validateSender(validationEnv(), event);
-      if (err) return { success: false, error: err };
-      if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
-        return { success: false, error: 'invalid_input' };
-      }
-      const ok = credentialStore.save(apiKey);
-      return ok
-        ? { success: true }
-        : { success: false, error: 'save_failed' };
-    }
-  );
-
-  ipcMain.handle(
-    IPC.CLEAR_API_KEY,
-    (event): OperationResult => {
-      const err = validateSender(validationEnv(), event);
-      if (err) return { success: false, error: err };
-      const ok = credentialStore.clear();
-      return ok
-        ? { success: true }
-        : { success: false, error: 'clear_failed' };
-    }
-  );
-
-  ipcMain.handle(
-    IPC.TEST_API_KEY,
-    (event, apiKey: unknown): TestKeyResult => {
-      const err = validateSender(validationEnv(), event);
-      if (err) return { ok: false, category: 'unknown', message: err };
-      if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
-        return {
-          ok: false,
-          category: 'invalid_format',
-          message: '密钥不能为空',
-        };
-      }
-      const key = apiKey.trim();
-
-      // P1 阶段：仅做本地格式校验。
-      if (!key.startsWith('AIza') || key.length < 20) {
-        return {
-          ok: false,
-          category: 'invalid_format',
-          message: '密钥格式不正确，Gemini API 密钥通常以 AIza 开头',
-        };
-      }
-
-      return {
-        ok: true,
-        category: 'ok',
-        message:
-          '密钥格式校验通过（当前为本地格式检查，真实连通性测试将在接入 Gemini 后提供）',
-      };
-    }
-  );
-}
-
 // 单实例锁：防止多开
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -230,7 +149,22 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     setupContentSecurityPolicy();
-    registerIpcHandlers();
+    registerIpcHandlers({
+      get mainWindow() {
+        return mainWindow;
+      },
+      expectedUrl: rendererEntryUrl,
+      credentials: credentialStore,
+      jobStore,
+      jobQueue,
+      selections,
+    });
+
+    // 启动时只修复状态并处理待删除的转写记录，不自动开始收费任务
+    jobStore.init();
+    jobStore.reconcile();
+    void jobQueue.processPendingCleanups();
+
     mainWindow = createWindow();
 
     app.on('activate', () => {

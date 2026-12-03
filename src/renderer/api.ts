@@ -6,38 +6,91 @@
  * 返回明确的降级结果，便于纯前端调试而不崩溃。
  */
 import type {
+  CredentialProvider,
   CredentialStatus,
   OperationResult,
   TestKeyResult,
 } from '../shared/credentials';
+import type {
+  CancelJobRequest,
+  IpcResult,
+  JobSnapshot,
+  MeetingDetail,
+  MeetingIdRequest,
+  MeetingSummary,
+  RetryJobRequest,
+  SelectionItem,
+  SubmitJobResult,
+  SubmitJobsRequest,
+} from '../shared/jobs';
 
 const isElectron = typeof window !== 'undefined' && !!window.meetingdesk;
+
+/** 浏览器模式下的统一降级结果。 */
+const notAvailable = { ok: false, code: 'INVALID_INPUT' } as const;
 
 export const api = {
   isElectron,
   credentials: {
     async getStatus(): Promise<CredentialStatus> {
-      if (!isElectron) return { configured: false };
+      if (!isElectron) return { elevenlabs: false, huabase: false };
       return window.meetingdesk.credentials.getStatus();
     },
-    async save(apiKey: string): Promise<OperationResult> {
-      if (!isElectron)
-        return { success: false, error: 'not_in_electron' };
-      return window.meetingdesk.credentials.save(apiKey);
+    async save(
+      provider: CredentialProvider,
+      apiKey: string
+    ): Promise<OperationResult> {
+      if (!isElectron) return { success: false, error: 'not_in_electron' };
+      return window.meetingdesk.credentials.save(provider, apiKey);
     },
-    async clear(): Promise<OperationResult> {
-      if (!isElectron)
-        return { success: false, error: 'not_in_electron' };
-      return window.meetingdesk.credentials.clear();
+    async clear(provider: CredentialProvider): Promise<OperationResult> {
+      if (!isElectron) return { success: false, error: 'not_in_electron' };
+      return window.meetingdesk.credentials.clear(provider);
     },
-    async test(apiKey: string): Promise<TestKeyResult> {
-      if (!isElectron)
+    async test(
+      provider: CredentialProvider,
+      apiKey: string
+    ): Promise<TestKeyResult> {
+      if (!isElectron) {
         return {
           ok: false,
           category: 'unknown',
           message: '浏览器模式下无法测试密钥，请在 Electron 中运行',
         };
-      return window.meetingdesk.credentials.test(apiKey);
+      }
+      return window.meetingdesk.credentials.test(provider, apiKey);
+    },
+  },
+  jobs: {
+    async selectFiles(): Promise<SelectionItem[]> {
+      if (!isElectron) return [];
+      return window.meetingdesk.jobs.selectFiles();
+    },
+    async submit(request: SubmitJobsRequest): Promise<IpcResult<SubmitJobResult[]>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.jobs.submit(request);
+    },
+    async list(): Promise<IpcResult<JobSnapshot[]>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.jobs.list();
+    },
+    async cancel(request: CancelJobRequest): Promise<IpcResult<null>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.jobs.cancel(request);
+    },
+    async retry(request: RetryJobRequest): Promise<IpcResult<null>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.jobs.retry(request);
+    },
+  },
+  meetings: {
+    async list(): Promise<IpcResult<MeetingSummary[]>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.meetings.list();
+    },
+    async get(request: MeetingIdRequest): Promise<IpcResult<MeetingDetail>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.meetings.get(request);
     },
   },
 };

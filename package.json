@@ -14,16 +14,16 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/sender-validation.test.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "clean": "node -e \"import('node:fs').then(f=>{f.rmSync('dist',{recursive:true,force:true});f.rmSync('.vite',{recursive:true,force:true});f.rmSync('out',{recursive:true,force:true})})\""
   },
   "dependencies": {
     "@fontsource/material-symbols-outlined": "^5.3.9",
     "@fontsource/space-grotesk": "^5.3.0",
     "@fontsource/space-mono": "^5.3.0",
-    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "music-metadata": "^13.0.5",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0"

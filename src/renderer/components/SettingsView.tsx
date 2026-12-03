@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppSettings, ModelAccuracy } from '../types/meeting';
-import { api } from '../api';
-import type { TestKeyCategory } from '../../shared/credentials';
+import { CredentialsSection } from './CredentialsSection';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -49,70 +48,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [editingDir, setEditingDir] = useState(false);
 
-  // Gemini API 密钥状态
-  const [keyConfigured, setKeyConfigured] = useState(false);
-  const [keyInput, setKeyInput] = useState('');
-  const [keySaving, setKeySaving] = useState(false);
-  const [testResult, setTestResult] = useState<{
-    ok: boolean;
-    category: TestKeyCategory;
-    message: string;
-  } | null>(null);
-  const [testing, setTesting] = useState(false);
-
-  useEffect(() => {
-    void api.credentials.getStatus().then((s) => setKeyConfigured(s.configured));
-  }, []);
-
-  const handleSaveKey = useCallback(async () => {
-    if (!keyInput.trim()) return;
-    setKeySaving(true);
-    setTestResult(null);
-    const result = await api.credentials.save(keyInput);
-    setKeySaving(false);
-    if (result.success) {
-      setKeyConfigured(true);
-      setKeyInput('');
-      setTestResult({
-        ok: true,
-        category: 'ok',
-        message: '密钥已加密保存',
-      });
-    } else {
-      setTestResult({
-        ok: false,
-        category: 'unknown',
-        message: '保存失败，请重试',
-      });
-    }
-  }, [keyInput]);
-
-  const handleClearKey = useCallback(async () => {
-    setKeySaving(true);
-    setTestResult(null);
-    const result = await api.credentials.clear();
-    setKeySaving(false);
-    if (result.success) {
-      setKeyConfigured(false);
-      setKeyInput('');
-      setTestResult({
-        ok: true,
-        category: 'ok',
-        message: '已清除密钥',
-      });
-    }
-  }, []);
-
-  const handleTestKey = useCallback(async () => {
-    const keyToTest = keyInput.trim();
-    if (!keyToTest) return;
-    setTesting(true);
-    setTestResult(null);
-    const result = await api.credentials.test(keyToTest);
-    setTesting(false);
-    setTestResult(result);
-  }, [keyInput]);
-
   const handleCycleDirectory = () => {
     setEditingDir((prev) => !prev);
   };
@@ -150,99 +85,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </header>
 
-      {/* Section 0: Gemini API 密钥（BYOK） */}
-      <section
-        aria-label="Gemini API 密钥"
-        className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md"
-      >
-        <header className="flex flex-col gap-gutter-xs">
-          <h2 className="font-title text-title-md text-light-on-surface">
-            Gemini API 密钥
-          </h2>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            转写与纪要由 Google Gemini 云端处理，请配置你自己的 API 密钥（BYOK）。
-            密钥经系统级加密保存于本机，调用费用由你的账户承担。
-          </p>
-        </header>
-
-        <div className="flex flex-col gap-gutter-sm">
-          <div className="flex items-center gap-gutter-sm">
-            <span
-              className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm ${
-                keyConfigured
-                  ? 'bg-success-container text-on-success-container'
-                  : 'bg-accent-container text-on-accent-container'
-              }`}
-            >
-              <span className="font-label text-label-sm">
-                {keyConfigured ? '密钥已配置' : '未配置密钥'}
-              </span>
-            </span>
-            {!api.isElectron && (
-              <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                （浏览器模式下密钥功能不可用，请在桌面应用中运行）
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-gutter-sm">
-            <input
-              id="gemini-api-key"
-              type="password"
-              value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
-              placeholder={keyConfigured ? '输入新密钥以更换...' : '粘贴你的 Gemini API 密钥'}
-              className="flex-1 font-mono text-mono-sm"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <button
-              type="button"
-              onClick={handleSaveKey}
-              disabled={!keyInput.trim() || keySaving}
-              className="inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span className="font-label text-label-lg">
-                {keySaving ? '保存中...' : keyConfigured ? '更换密钥' : '保存密钥'}
-              </span>
-            </button>
-            {keyConfigured && (
-              <button
-                type="button"
-                onClick={handleClearKey}
-                disabled={keySaving}
-                className="inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low disabled:opacity-50 transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span className="font-label text-label-lg">清除</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-gutter-sm">
-            <button
-              type="button"
-              onClick={handleTestKey}
-              disabled={!keyInput.trim() || testing || keySaving}
-              className="inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span className="font-label text-label-lg">
-                {testing ? '测试中...' : '测试密钥'}
-              </span>
-            </button>
-            {testResult && (
-              <span
-                className={`font-label text-label-sm ${
-                  testResult.ok
-                    ? 'text-success'
-                    : 'text-light-error'
-                }`}
-              >
-                {testResult.message}
-              </span>
-            )}
-          </div>
-        </div>
-      </section>
+      {/* Section 0: 云服务凭据（BYOK） */}
+      <CredentialsSection />
 
       {/* Section 1: Local Model Accuracy */}
       <section
