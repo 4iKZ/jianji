@@ -98,7 +98,8 @@ function createWindow(): BrowserWindow {
  * 开发环境：放宽以支持 Vite HMR（eval、inline、ws）。
  */
 function setupContentSecurityPolicy(): void {
-  const isDev = !app.isPackaged;
+  // 以 Forge 注入的开发地址为准：开发环境需要 Vite HMR 的内联脚本与 eval
+  const isDev = Boolean(MAIN_WINDOW_VITE_DEV_SERVER_URL);
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const csp = isDev

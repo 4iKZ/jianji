@@ -11,9 +11,17 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { MeetingSummary } from '../shared/jobs.ts';
+import { FOCUS_MODES, JOB_STATUSES } from '../shared/jobs.ts';
+import type {
+  FocusMode,
+  JobStatus,
+  MeetingListData,
+  MeetingSummary,
+} from '../shared/jobs.ts';
 import {
+  normalizeCompletedActionIndices,
   SCHEMA_VERSION,
+  stripCompletedJob,
   type CorruptionReport,
   type JobRecord,
   type MeetingRecord,
@@ -31,6 +39,41 @@ export type {
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** 逐字稿片段的读取校验。 */
+function isValidTranscriptSegment(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const segment = value as Record<string, unknown>;
+  return (
+    typeof segment.id === 'string' &&
+    segment.id.length > 0 &&
+    (segment.startMs === null ||
+      (typeof segment.startMs === 'number' &&
+        Number.isInteger(segment.startMs) &&
+        segment.startMs >= 0)) &&
+    (segment.speaker === null || typeof segment.speaker === 'string') &&
+    typeof segment.text === 'string'
+  );
+}
+
+/** 带出处条目的读取校验；行动项额外校验负责人与截止时间。 */
+function isValidEvidenceItem(value: unknown, isActionItem: boolean): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  if (typeof item.text !== 'string') return false;
+  if (
+    !Array.isArray(item.evidenceSegmentIds) ||
+    item.evidenceSegmentIds.length === 0 ||
+    !item.evidenceSegmentIds.every((id) => typeof id === 'string' && id.length > 0)
+  ) {
+    return false;
+  }
+  if (!isActionItem) return true;
+  return (
+    (item.assignee === null || typeof item.assignee === 'string') &&
+    (item.dueText === null || typeof item.dueText === 'string')
+  );
+}
 
 /** 只接受 UUID 形式的内部 ID，避免路径穿越。 */
 export function isValidInternalId(id: string): boolean {
@@ -107,8 +150,12 @@ export class JobStore {
       throw new Error('记录 ID 或公共字段无效');
     }
     if (kind === 'job') {
-      if (typeof parsed.attemptId !== 'string' || typeof parsed.status !== 'string' ||
-          typeof parsed.selectionId !== 'string') {
+      if (
+        typeof parsed.attemptId !== 'string' ||
+        typeof parsed.selectionId !== 'string' ||
+        !JOB_STATUSES.includes(parsed.status as JobStatus) ||
+        !FOCUS_MODES.includes(parsed.focus as FocusMode)
+      ) {
         throw new Error('任务字段无效');
       }
     } else {
@@ -118,6 +165,26 @@ export class JobStore {
           !Array.isArray(minutes.decisions) || !Array.isArray(minutes.actionItems) ||
           !Array.isArray(minutes.risks) || !Array.isArray(minutes.openQuestions)) {
         throw new Error('会议字段无效');
+      }
+      if ((minutes.summary as string).trim().length === 0) {
+        throw new Error('会议摘要为空');
+      }
+      if (!parsed.transcript.every(isValidTranscriptSegment)) {
+        throw new Error('逐字稿片段无效');
+      }
+      if (
+        !minutes.decisions.every((item) => isValidEvidenceItem(item, false)) ||
+        !minutes.risks.every((item) => isValidEvidenceItem(item, false)) ||
+        !minutes.openQuestions.every((item) => isValidEvidenceItem(item, false)) ||
+        !minutes.actionItems.every((item) => isValidEvidenceItem(item, true))
+      ) {
+        throw new Error('纪要条目无效');
+      }
+      if (parsed.completedActionIndices !== undefined) {
+        const indices = parsed.completedActionIndices;
+        if (!Array.isArray(indices) || !indices.every((index) => Number.isInteger(index) && index >= 0)) {
+          throw new Error('行动项勾选字段无效');
+        }
       }
     }
     return parsed;
@@ -222,9 +289,9 @@ export class JobStore {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   }
 
-  /** 会议摘要列表，按创建时间倒序。 */
-  listMeetingSummaries(): MeetingSummary[] {
-    return this.listMeetings()
+  /** 会议摘要列表，按创建时间倒序。同时返回当前扫描到的损坏会议数量。 */
+  listMeetingSummaries(): MeetingListData {
+    const items: MeetingSummary[] = this.listMeetings()
       .map((m) => ({
         meetingId: m.meetingId,
         title: m.title,
@@ -234,6 +301,34 @@ export class JobStore {
         headline: m.minutes.summary.slice(0, 80),
       }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      items,
+      corruptCount: this.corruptions.filter((report) => report.kind === 'meeting').length,
+    };
+  }
+
+  /**
+   * 勾选或取消勾选一个行动项。
+   *
+   * 以 minutes.actionItems 的下标为准，去重升序后原子写回。
+   * 会议不存在返回 null；下标越界抛出异常。
+   */
+  setActionItemDone(meetingId: string, actionIndex: number, done: boolean): MeetingRecord | null {
+    const meeting = this.readMeeting(meetingId);
+    if (!meeting) return null;
+    const count = meeting.minutes.actionItems.length;
+    if (!Number.isInteger(actionIndex) || actionIndex < 0 || actionIndex >= count) {
+      throw new Error('行动项下标越界');
+    }
+    const completed = new Set(normalizeCompletedActionIndices(meeting.completedActionIndices, count));
+    if (done) completed.add(actionIndex);
+    else completed.delete(actionIndex);
+    const next: MeetingRecord = {
+      ...meeting,
+      completedActionIndices: [...completed].sort((a, b) => a - b),
+    };
+    this.writeMeeting(next);
+    return next;
   }
 
   /**
@@ -247,12 +342,9 @@ export class JobStore {
     for (const job of this.listJobs()) {
       const hasMeeting = this.readMeeting(job.meetingId) !== null;
       if (hasMeeting) {
-        if (job.status !== 'completed') {
-          const fixed: JobRecord = {
-            ...job,
-            status: 'completed',
-            updatedAt: new Date().toISOString(),
-          };
+        // 对账为完成，并清理任务中重复的逐字稿、纪要与原文件路径
+        if (job.status !== 'completed' || hasReusableCheckpoint(job)) {
+          const fixed = stripCompletedJob(job);
           this.writeJob(fixed);
           changed.push(fixed);
         }
@@ -275,4 +367,9 @@ export class JobStore {
     }
     return changed;
   }
+}
+
+/** 已完成任务是否仍保留仅用于重试的检查点数据。 */
+function hasReusableCheckpoint(job: JobRecord): boolean {
+  return Boolean(job.transcript || job.minutes || job.timings || job.sourcePath);
 }

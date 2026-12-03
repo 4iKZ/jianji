@@ -123,6 +123,21 @@
   --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
+/* 运行中阶段的不定进度条，不展示估算百分比 */
+.indeterminate-bar {
+  width: 40%;
+  animation: meetingdesk-indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes meetingdesk-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined';
   font-weight: normal;

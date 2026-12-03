@@ -14,6 +14,10 @@ export const IPC = {
 
   /** 打开原生文件选择器并返回已校验的文件 */
   JOBS_SELECT_FILES: 'jobs:select-files',
+  /** 校验拖放的文件路径（路径由 preload 的 webUtils 转换） */
+  JOBS_SELECT_DROPPED: 'jobs:select-dropped',
+  /** 为需要重选源文件的重试打开单选对话框 */
+  JOBS_SELECT_RETRY_FILE: 'jobs:select-retry-file',
   /** 提交选中的文件进入处理队列 */
   JOBS_SUBMIT: 'jobs:submit',
   /** 查询任务快照列表 */
@@ -23,8 +27,14 @@ export const IPC = {
   /** 重试失败、取消或中断的任务 */
   JOBS_RETRY: 'jobs:retry',
 
-  /** 查询会议摘要列表 */
+  /** 查询会议摘要列表与损坏记录数量 */
   MEETINGS_LIST: 'meetings:list',
   /** 查询单个会议详情 */
   MEETINGS_GET: 'meetings:get',
+  /** 勾选或取消勾选行动项 */
+  MEETINGS_SET_ACTION_DONE: 'meetings:set-action-done',
+  /** 删除会议及其本地任务草稿 */
+  MEETINGS_DELETE: 'meetings:delete',
+  /** 通过 Windows 另存为导出 Markdown */
+  MEETINGS_EXPORT_MARKDOWN: 'meetings:export-markdown',
 } as const;

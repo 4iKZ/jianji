@@ -12,13 +12,17 @@ import type {
   TestKeyResult,
 } from '../shared/credentials';
 import type {
+  ActionItemDoneRequest,
   CancelJobRequest,
+  ExportMarkdownRequest,
+  ExportMarkdownResult,
   IpcResult,
   JobSnapshot,
   MeetingDetail,
   MeetingIdRequest,
-  MeetingSummary,
+  MeetingListData,
   RetryJobRequest,
+  SelectFilesResult,
   SelectionItem,
   SubmitJobResult,
   SubmitJobsRequest,
@@ -62,9 +66,17 @@ export const api = {
     },
   },
   jobs: {
-    async selectFiles(): Promise<SelectionItem[]> {
-      if (!isElectron) return [];
+    async selectFiles(): Promise<SelectFilesResult> {
+      if (!isElectron) return { items: [] };
       return window.meetingdesk.jobs.selectFiles();
+    },
+    async selectDroppedFiles(files: File[]): Promise<SelectFilesResult> {
+      if (!isElectron) return { items: [] };
+      return window.meetingdesk.jobs.selectDroppedFiles(files);
+    },
+    async selectRetryFile(): Promise<SelectionItem | null> {
+      if (!isElectron) return null;
+      return window.meetingdesk.jobs.selectRetryFile();
     },
     async submit(request: SubmitJobsRequest): Promise<IpcResult<SubmitJobResult[]>> {
       if (!isElectron) return notAvailable;
@@ -84,13 +96,27 @@ export const api = {
     },
   },
   meetings: {
-    async list(): Promise<IpcResult<MeetingSummary[]>> {
+    async list(): Promise<IpcResult<MeetingListData>> {
       if (!isElectron) return notAvailable;
       return window.meetingdesk.meetings.list();
     },
     async get(request: MeetingIdRequest): Promise<IpcResult<MeetingDetail>> {
       if (!isElectron) return notAvailable;
       return window.meetingdesk.meetings.get(request);
+    },
+    async setActionItemDone(request: ActionItemDoneRequest): Promise<IpcResult<null>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.meetings.setActionItemDone(request);
+    },
+    async remove(request: MeetingIdRequest): Promise<IpcResult<null>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.meetings.remove(request);
+    },
+    async exportMarkdown(
+      request: ExportMarkdownRequest
+    ): Promise<IpcResult<ExportMarkdownResult>> {
+      if (!isElectron) return notAvailable;
+      return window.meetingdesk.meetings.exportMarkdown(request);
     },
   },
 };

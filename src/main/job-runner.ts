@@ -15,6 +15,7 @@ import { extensionForFile, hashFile } from './audio.ts';
 import type { deleteTranscript, transcribe } from './elevenlabs.ts';
 import type { summarize } from './huabase.ts';
 import type { JobRecord, JobStore, JobTimings } from './job-store.ts';
+import { stripCompletedJob } from './job-records.ts';
 
 /** 转写模型标识。 */
 export const MODEL_TRANSCRIPTION = 'scribe_v2';
@@ -282,12 +283,9 @@ export class JobRunner {
       return;
     }
 
-    // 完成后清理源路径，保留幂等任务标记
-    this.updateJob(job.jobId, {
-      status: 'completed',
-      sourcePath: null,
-      updatedAt: now,
-    });
+    // 完成后清理源路径与重复的逐字稿/纪要，保留幂等任务标记与清理记录
+    const latest = this.store.readJob(job.jobId);
+    if (latest) this.store.writeJob(stripCompletedJob(latest));
   }
 
   /** 标记任务失败。 */

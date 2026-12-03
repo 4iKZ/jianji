@@ -1,21 +1,29 @@
-import React, { useRef, useState } from 'react';
-import { ImportFocusMode, ImportTask } from '../types/meeting';
+import React, { useState } from 'react';
+import type {
+  ErrorCode,
+  FocusMode,
+  JobSnapshot,
+  Provider,
+  SelectionItem,
+} from '../../shared/jobs';
+import { api } from '../api';
+import { errorMessage } from '../utils/errorMessages';
+import { ImportQueue } from './ImportQueue';
+import { PendingSelectionCard } from './PendingSelectionCard';
 
 interface ImportMediaViewProps {
-  tasks: ImportTask[];
-  onImportFiles: (files: FileList, focusMode: ImportFocusMode) => void;
-  onViewMeeting: (meetingId: string) => void;
+  jobs: JobSnapshot[];
+  onOpenMeeting: (meetingId: string) => void;
+  onRefreshJobs: () => void | Promise<void>;
+  onNotify: (message: string) => void;
+  onGoSettings: () => void;
 }
 
-const FOCUS_MODES: Array<{
-  id: ImportFocusMode;
-  title: string;
-  desc: string;
-}> = [
+const FOCUS_MODES: Array<{ id: FocusMode; title: string; desc: string }> = [
   {
     id: 'summary',
     title: '结构化摘要与结论',
-    desc: '提炼核心拍板结论、风险项与行动负责人，适合评审与周会。',
+    desc: '提炼核心结论、决定、风险与行动负责人，适合评审与周会。',
   },
   {
     id: 'architecture',
@@ -25,65 +33,165 @@ const FOCUS_MODES: Array<{
   {
     id: 'todos',
     title: '精简待办清单',
-    desc: '跳过背景铺垫，直接输出可勾选的 Todo 列表。',
+    desc: '跳过背景铺垫，直接输出可勾选的待办列表。',
   },
 ];
 
-export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
-  tasks,
-  onImportFiles,
-  onViewMeeting,
-}) => {
-  const [selectedFocus, setSelectedFocus] = useState<ImportFocusMode>('summary');
-  const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+const MAX_BATCH_FILES = 10;
 
-  const handleFilesSelected = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    onImportFiles(files, selectedFocus);
+export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
+  jobs,
+  onOpenMeeting,
+  onRefreshJobs,
+  onNotify,
+  onGoSettings,
+}) => {
+  const [selectedFocus, setSelectedFocus] = useState<FocusMode>('summary');
+  const [selection, setSelection] = useState<SelectionItem[]>([]);
+  const [consent, setConsent] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [itemErrors, setItemErrors] = useState<
+    Record<string, { code: ErrorCode; provider?: Provider }>
+  >({});
+
+  const validItems = selection.filter((item) => 'selectionId' in item);
+  const rejectedItems = selection.filter((item) => !('selectionId' in item));
+
+  const applySelection = (items: SelectionItem[]) => {
+    if (items.length === 0) return; // 取消选择保留上一批
+    setSelection(items);
+    setItemErrors({});
+    setSubmitError(null);
+    setConsent(false);
   };
+
+  const handleSelectFiles = async () => {
+    if (selecting) return;
+    setSelecting(true);
+    setBatchError(null);
+    try {
+      const result = await api.jobs.selectFiles();
+      if (result.batchError) {
+        setBatchError(errorMessage(result.batchError));
+        return;
+      }
+      applySelection(result.items);
+    } finally {
+      setSelecting(false);
+    }
+  };
+
+  const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    if (selecting) return;
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
+    if (files.length > MAX_BATCH_FILES) {
+      setBatchError('一批最多 10 个文件，请重新选择');
+      return;
+    }
+    setSelecting(true);
+    setBatchError(null);
+    try {
+      const result = await api.jobs.selectDroppedFiles(files);
+      if (result.batchError) {
+        setBatchError(errorMessage(result.batchError));
+        return;
+      }
+      applySelection(result.items);
+    } finally {
+      setSelecting(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (submitting || validItems.length === 0 || !consent) return;
+    const selectionIds = validItems.map((item) => ('selectionId' in item ? item.selectionId : ''));
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const result = await api.jobs.submit({ selectionIds, focus: selectedFocus, consent: true });
+      if (!result.ok) {
+        setSubmitError(errorMessage(result.code, result.provider));
+        return;
+      }
+
+      const succeeded = new Set<string>();
+      const nextErrors: Record<string, { code: ErrorCode; provider?: Provider }> = {};
+      for (const item of result.data) {
+        if (item.jobId) {
+          succeeded.add(item.selectionId);
+        } else if (item.code) {
+          nextErrors[item.selectionId] = { code: item.code, provider: item.provider };
+        }
+      }
+      setItemErrors(nextErrors);
+      // 提交成功项移出待提交列表，失败项保留供用户处理
+      setSelection((prev) =>
+        prev.filter((item) => !('selectionId' in item) || !succeeded.has(item.selectionId))
+      );
+
+      const failed = Object.values(nextErrors);
+      if (succeeded.size > 0) {
+        onNotify(`已将 ${succeeded.size} 个文件加入处理队列`);
+      }
+      const missingKey = failed.some((error) => error.code === 'MISSING_KEY');
+      if (missingKey) {
+        const provider = failed.find((error) => error.code === 'MISSING_KEY')?.provider;
+        setSubmitError(errorMessage('MISSING_KEY', provider));
+      } else if (failed.length > 0) {
+        setSubmitError(`有 ${failed.length} 个文件未能提交，请查看下方原因`);
+      }
+      await onRefreshJobs();
+    } finally {
+      setSubmitting(false);
+      setConsent(false);
+    }
+  };
+
+  const missingKeyProvider = Object.values(itemErrors).find(
+    (error) => error.code === 'MISSING_KEY'
+  )?.provider;
 
   return (
     <div className="max-w-[920px] mx-auto flex flex-col gap-gutter-xl">
       <header className="flex flex-col gap-gutter-xs pb-gutter-lg border-b border-light-outline-variant">
-        <h1 className="font-headline text-headline-lg text-light-on-surface">
-          导入音视频生成纪要
-        </h1>
+        <h1 className="font-headline text-headline-lg text-light-on-surface">导入录音生成纪要</h1>
         <p className="font-body text-body-sm text-light-on-surface-variant">
-          本地离线解析会议录屏或录音文件，自动区分发言人并提炼结构化结论。
+          录音发送到 ElevenLabs 转写为逐字稿，逐字稿再发送到华贝生成结构化纪要。
+          费用由你配置的云服务账户承担。
         </p>
       </header>
 
       {/* Dropzone */}
-      <section aria-label="上传音视频文件">
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept=".mp3,.wav,.m4a,.mp4,.mkv,audio/*,video/*"
-          className="hidden"
-          onChange={(e) => {
-            handleFilesSelected(e.target.files);
-            e.target.value = '';
-          }}
-        />
+      <section aria-label="选择录音文件">
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
+          role="button"
+          tabIndex={0}
+          aria-disabled={selecting}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              void handleSelectFiles();
+            }
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
             setIsDragging(true);
           }}
           onDragLeave={() => setIsDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDragging(false);
-            handleFilesSelected(e.dataTransfer.files);
-          }}
-          onClick={() => fileInputRef.current?.click()}
+          onDrop={(event) => void handleDrop(event)}
+          onClick={() => void handleSelectFiles()}
           className={`bg-light-surface-container-lowest border-2 border-dashed rounded p-section flex flex-col items-center justify-center gap-gutter-md text-center transition-colors duration-state-change ease-state-change cursor-pointer ${
             isDragging
               ? 'border-light-primary bg-light-surface-container-low'
               : 'border-light-outline-variant hover:border-light-primary'
-          }`}
+          } ${selecting ? 'opacity-60 cursor-wait' : ''}`}
         >
           <div className="w-12 h-12 rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-primary">
             <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
@@ -92,27 +200,33 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
           </div>
           <div className="flex flex-col gap-gutter-xs">
             <p className="font-title text-title-md text-light-on-surface">
-              拖拽音视频文件到此处，或点击选择本地文件
+              {selecting ? '正在校验文件...' : '拖拽录音到此处，或点击选择本地文件'}
             </p>
             <p className="font-mono text-mono-sm text-light-on-surface-variant">
-              支持 MP3 / WAV / M4A / MP4 / MKV · 单文件最大 2GB
+              MP3 / WAV · 单文件最大 128 MiB · 时长 60 分钟以内 · 一批最多 10 个
             </p>
           </div>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              fileInputRef.current?.click();
+            onClick={(event) => {
+              event.stopPropagation();
+              void handleSelectFiles();
             }}
-            className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={selecting}
+            className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span className="font-label text-label-lg">选择本地文件</span>
           </button>
         </div>
+        {batchError && (
+          <p role="alert" className="mt-gutter-sm font-label text-label-lg text-light-error">
+            {batchError}
+          </p>
+        )}
       </section>
 
-      {/* Output Template Selection */}
-      <section aria-label="纪要提炼模板" className="flex flex-col gap-gutter-md">
+      {/* Focus selection */}
+      <section aria-label="提炼侧重点" className="flex flex-col gap-gutter-md">
         <h2 className="font-title text-title-md text-light-on-surface">提炼侧重点</h2>
         <div
           role="radiogroup"
@@ -127,7 +241,10 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => setSelectedFocus(mode.id)}
+                onClick={() => {
+                  setSelectedFocus(mode.id);
+                  setConsent(false);
+                }}
                 className={`h-full text-left rounded p-gutter-lg flex flex-col gap-gutter-xs transition-colors duration-state-change ease-state-change cursor-pointer ${
                   active
                     ? 'bg-light-surface-container-lowest border-2 border-light-primary'
@@ -160,102 +277,29 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
         </div>
       </section>
 
-      {/* Import Queue */}
-      <section aria-label="解析任务队列" className="flex flex-col gap-gutter-md">
-        <div className="flex items-center justify-between">
-          <h2 className="font-title text-title-md text-light-on-surface">当前任务</h2>
-          <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-            {tasks.length} 个文件
-          </span>
-        </div>
+      {(selection.length > 0 || submitError || missingKeyProvider) && (
+        <PendingSelectionCard
+          selection={selection}
+          validCount={validItems.length}
+          rejectedCount={rejectedItems.length}
+          itemErrors={itemErrors}
+          submitError={submitError}
+          missingKeyProvider={missingKeyProvider}
+          consent={consent}
+          submitting={submitting}
+          onConsentChange={setConsent}
+          onSubmit={() => void handleSubmit()}
+          onGoSettings={onGoSettings}
+        />
+      )}
 
-        <div className="flex flex-col gap-gutter-md">
-          {tasks.map((task) =>
-            task.status === 'completed' ? (
-              <article
-                key={task.id}
-                className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg"
-              >
-                <div className="flex items-center gap-gutter-md min-w-0">
-                  <div className="w-10 h-10 rounded-sm bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-primary shrink-0">
-                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                      {task.mediaType === 'video' ? 'videocam' : 'mic'}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <div className="flex flex-wrap items-center gap-gutter-sm">
-                      <h3 className="font-title text-title-md text-light-on-surface truncate">
-                        {task.fileName}
-                      </h3>
-                      <span
-                        role="status"
-                        className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container"
-                      >
-                        <span className="font-label text-label-sm">转写完成</span>
-                      </span>
-                    </div>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                      {task.sizeText} · 时长 {task.durationText} · 识别 {task.speakerCount} 位发言人
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-gutter-sm">
-                  <button
-                    type="button"
-                    onClick={() => task.meetingId && onViewMeeting(task.meetingId)}
-                    className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <span className="font-label text-label-lg">查看纪要</span>
-                  </button>
-                </div>
-              </article>
-            ) : (
-              <article
-                key={task.id}
-                className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-                  <div className="flex items-center gap-gutter-md min-w-0">
-                    <div className="w-10 h-10 rounded-sm bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant shrink-0">
-                      <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                        {task.mediaType === 'video' ? 'videocam' : 'mic'}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-gutter-xs min-w-0">
-                      <div className="flex flex-wrap items-center gap-gutter-sm">
-                        <h3 className="font-title text-title-md text-light-on-surface truncate">
-                          {task.fileName}
-                        </h3>
-                        <span
-                          role="status"
-                          className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-accent-container text-on-accent-container"
-                        >
-                          <span className="font-label text-label-sm tabular-nums">
-                            提炼中 {task.progress}%
-                          </span>
-                        </span>
-                      </div>
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                        {task.sizeText} · 时长 {task.durationText} · 正在提取核心结论
-                      </span>
-                    </div>
-                  </div>
-                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0">
-                    预计剩余 {task.remainingSeconds}s
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-light-surface-container-high rounded-full overflow-hidden">
-                  <div
-                    style={{ width: `${task.progress}%` }}
-                    className="h-full bg-light-primary rounded-full transition-all duration-300"
-                  />
-                </div>
-              </article>
-            )
-          )}
-        </div>
-      </section>
+      <ImportQueue
+        jobs={jobs}
+        onOpenMeeting={onOpenMeeting}
+        onJobsChanged={onRefreshJobs}
+        onNotify={onNotify}
+        onGoSettings={onGoSettings}
+      />
     </div>
   );
 };

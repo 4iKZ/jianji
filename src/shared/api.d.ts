@@ -5,13 +5,17 @@ import type {
   TestKeyResult,
 } from './credentials';
 import type {
+  ActionItemDoneRequest,
   CancelJobRequest,
+  ExportMarkdownRequest,
+  ExportMarkdownResult,
   IpcResult,
   JobSnapshot,
   MeetingDetail,
   MeetingIdRequest,
-  MeetingSummary,
+  MeetingListData,
   RetryJobRequest,
+  SelectFilesResult,
   SelectionItem,
   SubmitJobResult,
   SubmitJobsRequest,
@@ -37,7 +41,11 @@ export interface MeetingDeskAPI {
   /** 任务队列 */
   jobs: {
     /** 打开原生多选对话框，返回已校验的文件 */
-    selectFiles(): Promise<SelectionItem[]>;
+    selectFiles(): Promise<SelectFilesResult>;
+    /** 校验拖放的文件；路径由 preload 转换，不进入渲染进程 */
+    selectDroppedFiles(files: File[]): Promise<SelectFilesResult>;
+    /** 为需要重选源文件的重试打开单选对话框；取消返回 null */
+    selectRetryFile(): Promise<SelectionItem | null>;
     /** 提交选中的文件 */
     submit(request: SubmitJobsRequest): Promise<IpcResult<SubmitJobResult[]>>;
     /** 任务快照列表 */
@@ -49,10 +57,16 @@ export interface MeetingDeskAPI {
   };
   /** 会议记录 */
   meetings: {
-    /** 会议摘要列表 */
-    list(): Promise<IpcResult<MeetingSummary[]>>;
+    /** 会议摘要列表与损坏记录数量 */
+    list(): Promise<IpcResult<MeetingListData>>;
     /** 会议详情 */
     get(request: MeetingIdRequest): Promise<IpcResult<MeetingDetail>>;
+    /** 勾选或取消勾选行动项 */
+    setActionItemDone(request: ActionItemDoneRequest): Promise<IpcResult<null>>;
+    /** 删除会议及其本地任务草稿 */
+    remove(request: MeetingIdRequest): Promise<IpcResult<null>>;
+    /** 通过原生另存为导出 Markdown */
+    exportMarkdown(request: ExportMarkdownRequest): Promise<IpcResult<ExportMarkdownResult>>;
   };
 }
 

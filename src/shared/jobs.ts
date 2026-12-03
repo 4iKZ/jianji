@@ -11,6 +11,9 @@ export type Provider = 'elevenlabs' | 'huabase';
 /** 纪要关注重点，由用户在提交时选择。 */
 export type FocusMode = 'summary' | 'architecture' | 'todos';
 
+/** 全部合法关注重点，供主进程读取与参数校验。 */
+export const FOCUS_MODES: readonly FocusMode[] = ['summary', 'architecture', 'todos'];
+
 /** 固定错误分类。IPC 只透出分类码，不透出云端原始错误体。 */
 export type ErrorCode =
   | 'INVALID_INPUT'
@@ -43,6 +46,18 @@ export type JobStatus =
   | 'failed'
   | 'cancelled'
   | 'interrupted';
+
+/** 全部合法任务状态，供主进程读取校验。 */
+export const JOB_STATUSES: readonly JobStatus[] = [
+  'queued',
+  'transcribing',
+  'summarizing',
+  'saving',
+  'completed',
+  'failed',
+  'cancelled',
+  'interrupted',
+];
 
 /** 逐字稿片段。 */
 export type TranscriptSegment = {
@@ -112,6 +127,8 @@ export type MeetingSummary = {
 export type MeetingDetail = MeetingSummary & {
   transcript: TranscriptSegment[];
   minutes: Minutes;
+  /** 已完成的行动项下标（按 minutes.actionItems 顺序规范化） */
+  completedActionIndices: number[];
   /** 生成元数据：模型 ID 与各阶段耗时 */
   generation: {
     transcriptionModel: string;
@@ -138,6 +155,36 @@ export type SelectionItem =
       mime: string;
     }
   | { fileName: string; code: ErrorCode };
+
+/** 一批文件的选择结果。整个批次超限时 items 为空并给出 batchError。 */
+export type SelectFilesResult = {
+  items: SelectionItem[];
+  batchError?: ErrorCode;
+};
+
+/** 会议列表数据：有效摘要与无法读取的本地纪要数量。 */
+export type MeetingListData = {
+  items: MeetingSummary[];
+  corruptCount: number;
+};
+
+/** 行动项勾选请求。 */
+export type ActionItemDoneRequest = {
+  meetingId: string;
+  actionIndex: number;
+  done: boolean;
+};
+
+/** Markdown 导出请求。目标路径由主进程通过原生另存为选择。 */
+export type ExportMarkdownRequest = {
+  meetingId: string;
+  includeTranscript: boolean;
+};
+
+/** Markdown 导出结果。取消不产生任何写入。 */
+export type ExportMarkdownResult = {
+  status: 'saved' | 'cancelled';
+};
 
 /** 提交任务的请求。 */
 export type SubmitJobsRequest = {

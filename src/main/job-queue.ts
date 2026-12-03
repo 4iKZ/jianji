@@ -220,7 +220,7 @@ export class JobQueue {
    */
   retry(
     request: RetryJobRequest
-  ): { ok: true; jobId: string } | { ok: false; code: ErrorCode } {
+  ): { ok: true; jobId: string } | { ok: false; code: ErrorCode; provider?: Provider } {
     const job = this.store.readJob(request.jobId);
     if (!job) return { ok: false, code: 'NOT_FOUND' };
     if (
@@ -231,13 +231,13 @@ export class JobQueue {
       return { ok: false, code: 'INVALID_INPUT' };
     }
 
+    // 没有检查点时需要两把密钥，两把都缺时先报告 ElevenLabs
+    if (!job.transcript && this.deps.getKey('elevenlabs') === null) {
+      return { ok: false, code: 'MISSING_KEY', provider: 'elevenlabs' };
+    }
     // 有逐字稿检查点时只需要华贝密钥
     if (!job.minutes && this.deps.getKey('huabase') === null) {
-      return { ok: false, code: 'MISSING_KEY' };
-    }
-    // 没有检查点时需要两把密钥
-    if (!job.transcript && this.deps.getKey('elevenlabs') === null) {
-      return { ok: false, code: 'MISSING_KEY' };
+      return { ok: false, code: 'MISSING_KEY', provider: 'huabase' };
     }
 
     // 需要重选源文件时校验一致性

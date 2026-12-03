@@ -3,35 +3,41 @@ import { ViewRoute } from '../types/meeting';
 
 interface SidebarProps {
   currentView: ViewRoute;
-  isRecordingActive: boolean;
-  isRecordingPaused: boolean;
-  recordingSeconds: number;
-  modelName: string;
   onNavigate: (view: ViewRoute) => void;
 }
 
-function formatShortTime(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60)
-    .toString()
-    .padStart(2, '0');
-  const s = (totalSeconds % 60).toString().padStart(2, '0');
-  return `${m}:${s}`;
-}
+const NAV_ITEMS: Array<{ view: ViewRoute; icon: string; label: string }> = [
+  { view: 'list', icon: 'folder_open', label: '历史纪要' },
+  { view: 'import', icon: 'upload_file', label: '导入录音' },
+];
 
-export const Sidebar: React.FC<SidebarProps> = ({
-  currentView,
-  isRecordingActive,
-  isRecordingPaused,
-  recordingSeconds,
-  modelName,
-  onNavigate,
-}) => {
+export const Sidebar: React.FC<SidebarProps> = ({ currentView, onNavigate }) => {
   const isListActive = currentView === 'list' || currentView === 'detail';
 
   const navItemClass = (active: boolean) =>
     active
       ? 'flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 w-full text-left cursor-pointer'
       : 'flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface border border-transparent font-label text-label-lg transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 w-full text-left cursor-pointer';
+
+  const renderNavButton = (view: ViewRoute, icon: string, label: string) => {
+    const active = view === 'list' ? isListActive : currentView === view;
+    return (
+      <button
+        key={view}
+        type="button"
+        aria-current={active ? 'page' : undefined}
+        onClick={() => onNavigate(view)}
+        className={navItemClass(active)}
+      >
+        <span className="flex items-center gap-gutter-md">
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            {icon}
+          </span>
+          <span>{label}</span>
+        </span>
+      </button>
+    );
+  };
 
   return (
     <>
@@ -53,64 +59,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <nav aria-label="移动端主导航" className="flex items-center gap-gutter-xs overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => onNavigate('list')}
-            className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
-              isListActive
-                ? 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant'
-                : 'text-light-on-surface-variant'
-            }`}
-          >
-            纪要
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('recording')}
-            className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
-              currentView === 'recording'
-                ? 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant'
-                : 'text-light-on-surface-variant'
-            }`}
-          >
-            {isRecordingActive && (
-              <span className="inline-block w-2 h-2 rounded-full bg-light-error" />
-            )}
-            <span>录音</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('import')}
-            className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
-              currentView === 'import'
-                ? 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant'
-                : 'text-light-on-surface-variant'
-            }`}
-          >
-            导入
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('templates')}
-            className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
-              currentView === 'templates'
-                ? 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant'
-                : 'text-light-on-surface-variant'
-            }`}
-          >
-            模板
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('settings')}
-            className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
-              currentView === 'settings'
-                ? 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant'
-                : 'text-light-on-surface-variant'
-            }`}
-          >
-            设置
-          </button>
+          {[...NAV_ITEMS, { view: 'settings' as ViewRoute, icon: 'settings', label: '设置' }].map(
+            (item) => {
+              const active = item.view === 'list' ? isListActive : currentView === item.view;
+              return (
+                <button
+                  key={item.view}
+                  type="button"
+                  onClick={() => onNavigate(item.view)}
+                  className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-light-surface-container-lowest text-light-primary border border-light-outline-variant'
+                      : 'text-light-on-surface-variant'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            }
+          )}
         </nav>
       </header>
 
@@ -139,118 +106,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           <div className="flex flex-col gap-gutter-lg">
             <nav aria-label="主导航" className="flex flex-col gap-gutter-xs">
-              <button
-                type="button"
-                aria-current={isListActive ? 'page' : undefined}
-                onClick={() => onNavigate('list')}
-                className={navItemClass(isListActive)}
-              >
-                <span className="flex items-center gap-gutter-md">
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    folder_open
-                  </span>
-                  <span>历史纪要</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                aria-current={currentView === 'recording' ? 'page' : undefined}
-                onClick={() => onNavigate('recording')}
-                className={navItemClass(currentView === 'recording')}
-              >
-                <span className="flex items-center gap-gutter-md">
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    mic
-                  </span>
-                  <span>实时录音</span>
-                </span>
-                {isRecordingActive && (
-                  <span className="flex items-center gap-1.5">
-                    <span className="font-mono text-[11px] tabular-nums text-light-error">
-                      {formatShortTime(recordingSeconds)}
-                    </span>
-                    <span
-                      role="status"
-                      aria-label={isRecordingPaused ? '录音已暂停' : '录音进行中'}
-                      className={`inline-block w-2 h-2 rounded-full ${
-                        isRecordingPaused ? 'bg-accent' : 'bg-light-error'
-                      }`}
-                    />
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                aria-current={currentView === 'import' ? 'page' : undefined}
-                onClick={() => onNavigate('import')}
-                className={navItemClass(currentView === 'import')}
-              >
-                <span className="flex items-center gap-gutter-md">
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    upload_file
-                  </span>
-                  <span>导入音视频</span>
-                </span>
-              </button>
+              {NAV_ITEMS.map((item) => renderNavButton(item.view, item.icon, item.label))}
             </nav>
 
             <div className="border-t border-light-outline-variant pt-gutter-md flex flex-col gap-gutter-xs">
-              <button
-                type="button"
-                aria-current={currentView === 'templates' ? 'page' : undefined}
-                onClick={() => onNavigate('templates')}
-                className={navItemClass(currentView === 'templates')}
-              >
-                <span className="flex items-center gap-gutter-md">
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    article
-                  </span>
-                  <span>纪要模板</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                aria-current={currentView === 'settings' ? 'page' : undefined}
-                onClick={() => onNavigate('settings')}
-                className={navItemClass(currentView === 'settings')}
-              >
-                <span className="flex items-center gap-gutter-md">
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    settings
-                  </span>
-                  <span>应用设置</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                aria-current={currentView === 'welcome' ? 'page' : undefined}
-                onClick={() => onNavigate('welcome')}
-                className={navItemClass(currentView === 'welcome')}
-              >
-                <span className="flex items-center gap-gutter-md">
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    waving_hand
-                  </span>
-                  <span>欢迎向导</span>
-                </span>
-              </button>
+              {renderNavButton('settings', 'settings', '应用设置')}
             </div>
           </div>
         </div>
 
         <div className="border-t border-light-outline-variant pt-gutter-md px-gutter-sm flex flex-col gap-gutter-xs">
-          <div className="flex items-center gap-gutter-xs text-success">
+          <div className="flex items-center gap-gutter-xs text-light-on-surface-variant">
             <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-              check_circle
+              cloud
             </span>
-            <span className="font-label text-label-sm">本地转写引擎就绪</span>
+            <span className="font-label text-label-sm">云服务处理 · BYOK</span>
           </div>
           <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-            {modelName} · 桌面版
+            scribe_v2 · qwen3.8-27b
           </span>
         </div>
       </aside>

@@ -449,14 +449,19 @@ test('转写记录在拿到 ID 后被清理', async () => {
   assert.equal(job.cleanup?.status, 'deleted');
 });
 
-test('纪要检查点保留转写记录 ID', async () => {
+test('完成后保留转写清理记录但不保留重复逐字稿与纪要', async () => {
   const { queue, store, selections } = makeEnv();
   const selectionId = await registerFixture(selections, 'sample.wav');
   const outcome = queue.submit({ selectionIds: [selectionId], focus: 'summary', consent: true });
   await settle(queue);
 
   const job = store.readJob(outcome.results[0].jobId!)!;
-  assert.equal(job.transcript?.transcriptionId, 'tr-1');
+  assert.equal(job.status, 'completed');
+  assert.equal(job.cleanup?.transcriptionId, 'tr-1');
+  assert.equal(job.cleanup?.status, 'deleted');
+  assert.equal(job.transcript, undefined);
+  assert.equal(job.minutes, undefined);
+  assert.equal(job.sourcePath, null);
 });
 
 test('会议记录各阶段耗时与 token 用量', async () => {

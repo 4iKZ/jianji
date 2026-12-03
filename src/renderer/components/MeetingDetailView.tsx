@@ -1,49 +1,86 @@
-import React, { useState } from 'react';
-import { ExportFormat, MeetingRecord } from '../types/meeting';
-import { downloadMeetingExport, formatConclusionsText } from '../utils/exportMinutes';
+import React, { useEffect, useState } from 'react';
+import type { MeetingDetail } from '../../shared/jobs';
+import { formatDateTime, formatDurationMs, formatTimestamp } from '../../shared/format';
+import { buildConclusionsText } from '../../shared/markdown';
+import { MeetingSummaryPanel } from './MeetingSummaryPanel';
 
 interface MeetingDetailViewProps {
-  meeting: MeetingRecord;
-  defaultExportFormat: ExportFormat;
+  meeting: MeetingDetail;
   onBack: () => void;
-  onToggleTodo: (meetingId: string, todoId: string) => void;
-  onToggleStatus: (meetingId: string) => void;
+  onToggleAction: (index: number, done: boolean) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+  onExport: (includeTranscript: boolean) => Promise<'saved' | 'cancelled' | 'error'>;
   onNotify: (message: string) => void;
 }
 
 export const MeetingDetailView: React.FC<MeetingDetailViewProps> = ({
   meeting,
-  defaultExportFormat,
   onBack,
-  onToggleTodo,
-  onToggleStatus,
+  onToggleAction,
+  onDelete,
+  onExport,
   onNotify,
 }) => {
   const [activeTab, setActiveTab] = useState<'summary' | 'transcript'>('summary');
-  const [copied, setCopied] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [includeTranscript, setIncludeTranscript] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingAction, setPendingAction] = useState<number | null>(null);
 
-  const handleCopyConclusions = async () => {
-    const text = formatConclusionsText(meeting);
+  const completed = new Set(meeting.completedActionIndices);
+
+  useEffect(() => {
+    if (!highlightId || activeTab !== 'transcript') return;
+    document
+      .getElementById(`segment-${highlightId}`)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [highlightId, activeTab]);
+
+  const revealEvidence = (id: string) => {
+    setHighlightId(id);
+    setActiveTab('transcript');
+  };
+
+  const handleCopy = async () => {
+    const text = buildConclusionsText(meeting, meeting.completedActionIndices);
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      onNotify('核心结论与待办已复制到剪贴板');
-      setTimeout(() => setCopied(false), 1800);
+      onNotify('摘要、决定与行动项已复制到剪贴板');
     } catch {
-      onNotify('已整理结论文本（当前环境限制直接写入剪贴板）');
+      onNotify('复制失败，当前环境不允许写入剪贴板');
     }
   };
 
-  const handleExport = () => {
-    downloadMeetingExport(meeting, defaultExportFormat);
-    onNotify(
-      `已导出为 ${defaultExportFormat === 'docx' ? 'Word (.docx)' : 'Markdown (.md)'}`
-    );
+  const handleExport = async () => {
+    setExporting(true);
+    const result = await onExport(includeTranscript);
+    setExporting(false);
+    if (result === 'saved') onNotify('已导出 Markdown');
+    else if (result === 'cancelled') onNotify('已取消导出');
+    else onNotify('导出失败，请检查目标位置后重试');
+  };
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    const ok = await onDelete();
+    setDeleting(false);
+    if (!ok) {
+      onNotify('删除失败，本地纪要仍然保留');
+      setConfirmDelete(false);
+    }
+  };
+
+  const handleToggleAction = async (index: number, done: boolean) => {
+    setPendingAction(index);
+    const ok = await onToggleAction(index, done);
+    setPendingAction(null);
+    if (!ok) onNotify('行动项保存失败，勾选状态未改变');
   };
 
   return (
     <div className="max-w-[920px] mx-auto flex flex-col gap-gutter-xl">
-      {/* Contextual Header */}
       <header className="flex flex-col gap-gutter-md">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <button
@@ -57,66 +94,94 @@ export const MeetingDetailView: React.FC<MeetingDetailViewProps> = ({
             <span>返回历史纪要</span>
           </button>
 
-          <div className="flex items-center gap-gutter-sm">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
             <button
               type="button"
-              onClick={handleCopyConclusions}
-              className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => void handleCopy()}
+              className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                {copied ? 'check' : 'content_copy'}
+                content_copy
               </span>
-              <span className="font-label text-label-lg">
-                {copied ? '已复制' : '复制结论'}
-              </span>
+              <span className="font-label text-label-lg">复制结论</span>
             </button>
 
+            <label className="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeTranscript}
+                onChange={(event) => setIncludeTranscript(event.target.checked)}
+                className="w-4 h-4 shrink-0 cursor-pointer"
+              />
+              包含逐字稿
+            </label>
             <button
               type="button"
-              onClick={handleExport}
-              className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => void handleExport()}
+              disabled={exporting}
+              className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 download
               </span>
               <span className="font-label text-label-lg">
-                {defaultExportFormat === 'docx' ? '导出 Word' : '导出 Markdown'}
+                {exporting ? '导出中...' : '导出 Markdown'}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-error border border-light-outline-variant hover:bg-light-error-container/40 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                delete
+              </span>
+              <span className="font-label text-label-lg">删除</span>
             </button>
           </div>
         </div>
 
         <div className="flex flex-col gap-gutter-sm">
-          <div className="flex flex-wrap items-center gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-light-on-surface">
-              {meeting.title}
-            </h1>
-            <button
-              type="button"
-              onClick={() => onToggleStatus(meeting.id)}
-              title="点击切换纪要确认状态"
-              className={`inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm cursor-pointer transition-opacity hover:opacity-85 ${
-                meeting.status === 'completed'
-                  ? 'bg-success-container text-on-success-container'
-                  : 'bg-accent-container text-on-accent-container'
-              }`}
-            >
-              <span className="font-label text-label-sm">
-                {meeting.status === 'completed' ? '已完成' : '待确认'}
-              </span>
-            </button>
-          </div>
+          <h1 className="font-headline text-headline-lg text-light-on-surface">{meeting.title}</h1>
           <div className="flex flex-wrap items-center gap-gutter-lg font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-            <span>{meeting.dateTime}</span>
-            <span>时长 {meeting.duration}</span>
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              参会人：{meeting.attendees.join('、')}
-            </span>
+            <span>导入于 {formatDateTime(meeting.createdAt)}</span>
+            <span>时长 {formatDurationMs(meeting.durationMs)}</span>
+            <span className="truncate">源文件 {meeting.fileName}</span>
           </div>
         </div>
+
+        {confirmDelete && (
+          <div
+            role="alertdialog"
+            aria-label="确认删除本地纪要"
+            className="rounded-sm border border-light-error/40 bg-light-error-container/40 px-gutter-md py-gutter-md flex flex-col gap-gutter-sm"
+          >
+            <p className="font-label text-label-lg text-light-on-error-container">
+              删除这条本地纪要及其任务草稿？此操作不影响云服务中的数据，源录音与你导出的文件仍由你保管。
+              如果本地还有未完成的转写记录清理，删除后将不再尝试。
+            </p>
+            <div className="flex flex-wrap gap-gutter-sm">
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                disabled={deleting}
+                className="px-gutter-lg py-gutter-sm rounded-sm bg-light-error text-light-on-error hover:opacity-90 disabled:opacity-50 font-label text-label-lg whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {deleting ? '删除中...' : '确认删除'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                disabled={deleting}
+                className="px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low disabled:opacity-50 font-label text-label-lg whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* View Switcher Tabs */}
       <div className="flex flex-col gap-gutter-xl">
         <div
           role="tablist"
@@ -126,10 +191,7 @@ export const MeetingDetailView: React.FC<MeetingDetailViewProps> = ({
           <button
             role="tab"
             type="button"
-            id="tab-summary"
             aria-selected={activeTab === 'summary'}
-            aria-controls="panel-summary"
-            tabIndex={activeTab === 'summary' ? 0 : -1}
             onClick={() => setActiveTab('summary')}
             className={`pb-gutter-md border-b-2 font-label text-label-lg transition-colors duration-state-change ease-state-change cursor-pointer ${
               activeTab === 'summary'
@@ -139,14 +201,10 @@ export const MeetingDetailView: React.FC<MeetingDetailViewProps> = ({
           >
             结构化摘要与结论
           </button>
-
           <button
             role="tab"
             type="button"
-            id="tab-transcript"
             aria-selected={activeTab === 'transcript'}
-            aria-controls="panel-transcript"
-            tabIndex={activeTab === 'transcript' ? 0 : -1}
             onClick={() => setActiveTab('transcript')}
             className={`pb-gutter-md border-b-2 font-label text-label-lg transition-colors duration-state-change ease-state-change cursor-pointer ${
               activeTab === 'transcript'
@@ -158,167 +216,53 @@ export const MeetingDetailView: React.FC<MeetingDetailViewProps> = ({
           </button>
         </div>
 
-        {/* Panel 1: Structured Summary & Conclusions */}
         {activeTab === 'summary' && (
-          <div
-            role="tabpanel"
-            id="panel-summary"
-            aria-labelledby="tab-summary"
-            className="flex flex-col gap-gutter-xl"
-          >
-            {/* 1. Executive Summary */}
-            <section className="bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-lg">
-              <p className="font-body text-body-md text-light-on-surface text-pretty max-w-prose">
-                {meeting.executiveSummary}
-              </p>
-            </section>
-
-            {/* 2. Core Conclusions */}
-            <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md">
-              <header className="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
-                <h2 className="font-title text-title-md text-light-on-surface flex items-center gap-gutter-sm">
-                  <span className="w-1.5 h-4 bg-light-primary rounded-sm inline-block" />
-                  <span>核心结论</span>
-                </h2>
-                <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                  {meeting.conclusions.length} 项已拍板
-                </span>
-              </header>
-
-              <ol className="flex flex-col divide-y divide-light-outline-variant">
-                {meeting.conclusions.map((item, idx) => (
-                  <li
-                    key={item.id}
-                    className="py-gutter-md first:pt-0 last:pb-0 flex items-center gap-gutter-md"
-                  >
-                    <span className="font-mono text-mono-sm text-light-primary tabular-nums shrink-0">
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <div className="flex flex-col gap-gutter-xs">
-                      <p className="font-title text-title-md text-light-on-surface">
-                        {item.title}
-                      </p>
-                      <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
-                        {item.detail}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </article>
-
-            {/* 3. Risks & Action Items Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-stretch">
-              {/* Risks / Open Issues */}
-              <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md">
-                <header className="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
-                  <h2 className="font-title text-title-md text-light-on-surface">
-                    风险与待确认
-                  </h2>
-                  <span
-                    role="status"
-                    className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-accent-container text-on-accent-container"
-                  >
-                    <span className="font-label text-label-sm">
-                      {meeting.risks.length} 项关注
-                    </span>
-                  </span>
-                </header>
-                {meeting.risks.length === 0 ? (
-                  <p className="font-body text-body-sm text-light-on-surface-variant">
-                    本次会议暂无遗留风险或待确认事项。
-                  </p>
-                ) : (
-                  <ul className="flex flex-col gap-gutter-md">
-                    {meeting.risks.map((risk) => (
-                      <li key={risk.id} className="flex flex-col gap-gutter-xs">
-                        <span className="font-label text-label-lg text-light-on-surface">
-                          {risk.title}
-                        </span>
-                        <p className="font-body text-body-sm text-light-on-surface-variant text-balance">
-                          {risk.detail}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </article>
-
-              {/* Action Items */}
-              <article className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md">
-                <header className="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
-                  <h2 className="font-title text-title-md text-light-on-surface">
-                    行动项与负责人
-                  </h2>
-                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                    {meeting.todos.length} 项待办
-                  </span>
-                </header>
-                <ul className="flex flex-col gap-gutter-md">
-                  {meeting.todos.map((todo) => (
-                    <li key={todo.id} className="flex items-center gap-gutter-sm">
-                      <input
-                        type="checkbox"
-                        id={todo.id}
-                        checked={todo.done}
-                        onChange={() => onToggleTodo(meeting.id, todo.id)}
-                        className="w-4 h-4 rounded-sm border-light-outline-variant text-light-primary focus:ring-light-primary cursor-pointer shrink-0"
-                      />
-                      <label
-                        htmlFor={todo.id}
-                        className="flex flex-col gap-gutter-xs cursor-pointer"
-                      >
-                        <span
-                          className={`font-body text-body-sm ${
-                            todo.done
-                              ? 'text-light-on-surface-variant line-through'
-                              : 'text-light-on-surface'
-                          }`}
-                        >
-                          {todo.text}
-                        </span>
-                        <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                          {todo.assignee} · {todo.done ? '已完成' : todo.dueText}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            </div>
-          </div>
+          <MeetingSummaryPanel
+            meeting={meeting}
+            completed={completed}
+            pendingAction={pendingAction}
+            onToggleAction={(index, done) => void handleToggleAction(index, done)}
+            onRevealEvidence={revealEvidence}
+          />
         )}
 
-        {/* Panel 2: Transcript */}
         {activeTab === 'transcript' && (
           <div
             role="tabpanel"
-            id="panel-transcript"
-            aria-labelledby="tab-transcript"
             className="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-lg"
           >
-            {meeting.transcript.map((line) => (
-              <article
-                key={line.id}
-                className={`flex gap-gutter-lg ${
-                  line.isHighlight
-                    ? 'bg-accent-container/40 border border-accent/30 rounded-sm p-gutter-md'
-                    : ''
-                }`}
-              >
-                <div className="w-24 shrink-0 flex flex-col">
-                  <span className="font-label text-label-lg text-light-on-surface">
-                    {line.speaker}
-                  </span>
-                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                    {line.timestamp}
-                  </span>
-                </div>
-                <p className="font-body text-body-md text-light-on-surface-variant text-pretty flex-1">
-                  {line.text}
-                </p>
-              </article>
-            ))}
+            {meeting.transcript.length === 0 ? (
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                没有可展示的逐字稿片段。
+              </p>
+            ) : (
+              meeting.transcript.map((segment) => (
+                <article
+                  key={segment.id}
+                  id={`segment-${segment.id}`}
+                  className={`flex gap-gutter-lg rounded-sm ${
+                    highlightId === segment.id
+                      ? 'bg-accent-container/50 border border-accent/40 p-gutter-md'
+                      : ''
+                  }`}
+                >
+                  <div className="w-24 shrink-0 flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-lg text-light-on-surface">
+                      {segment.speaker ?? '未识别'}
+                    </span>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                      {formatTimestamp(segment.startMs)}
+                    </span>
+                    <span className="font-mono text-[11px] text-light-on-surface-variant">
+                      {segment.id}
+                    </span>
+                  </div>
+                  <p className="font-body text-body-md text-light-on-surface-variant text-pretty flex-1">
+                    {segment.text}
+                  </p>
+                </article>
+              ))
+            )}
           </div>
         )}
       </div>

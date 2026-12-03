@@ -90,6 +90,8 @@ export interface MeetingRecord {
   createdAt: string;
   transcript: TranscriptSegment[];
   minutes: Minutes;
+  /** 已完成的行动项下标。旧文件缺省为空。 */
+  completedActionIndices?: number[];
   generation: {
     transcriptionModel: string;
     minutesModel: string;
@@ -111,4 +113,37 @@ export interface CorruptionReport {
   /** 内部 ID（不含路径） */
   id: string;
   reason: string;
+}
+
+/**
+ * 规范化行动项勾选下标：去重、过滤越界、升序。
+ * 以只读的 minutes.actionItems 顺序为准。
+ */
+export function normalizeCompletedActionIndices(
+  indices: number[] | undefined,
+  actionCount: number
+): number[] {
+  if (!indices) return [];
+  return [...new Set(indices)]
+    .filter((index) => Number.isInteger(index) && index >= 0 && index < actionCount)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * 已完成任务的精简记录。
+ *
+ * 会议文件保存了逐字稿与纪要，任务记录只保留快照、幂等标记和未解决的
+ * 转写清理记录，避免重复内容。完成前不得调用。
+ */
+export function stripCompletedJob(job: JobRecord): JobRecord {
+  const next: JobRecord = {
+    ...job,
+    status: 'completed',
+    sourcePath: null,
+    updatedAt: new Date().toISOString(),
+  };
+  delete next.transcript;
+  delete next.minutes;
+  delete next.timings;
+  return next;
 }

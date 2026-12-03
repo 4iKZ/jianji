@@ -8,7 +8,7 @@
  * - 只暴露具体操作，不暴露通用 IPC / 文件读写 / 网络接口
  * - 密钥内容绝不回传渲染进程
  */
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels.ts';
 
 const api = {
@@ -22,6 +22,13 @@ const api = {
   },
   jobs: {
     selectFiles: () => ipcRenderer.invoke(IPC.JOBS_SELECT_FILES),
+    // 真实路径只在 preload 内转换，渲染进程拿不到本地路径
+    selectDroppedFiles: (files: File[]) =>
+      ipcRenderer.invoke(
+        IPC.JOBS_SELECT_DROPPED,
+        files.map((file) => webUtils.getPathForFile(file))
+      ),
+    selectRetryFile: () => ipcRenderer.invoke(IPC.JOBS_SELECT_RETRY_FILE),
     submit: (request: unknown) => ipcRenderer.invoke(IPC.JOBS_SUBMIT, request),
     list: () => ipcRenderer.invoke(IPC.JOBS_LIST),
     cancel: (request: unknown) => ipcRenderer.invoke(IPC.JOBS_CANCEL, request),
@@ -30,6 +37,11 @@ const api = {
   meetings: {
     list: () => ipcRenderer.invoke(IPC.MEETINGS_LIST),
     get: (request: unknown) => ipcRenderer.invoke(IPC.MEETINGS_GET, request),
+    setActionItemDone: (request: unknown) =>
+      ipcRenderer.invoke(IPC.MEETINGS_SET_ACTION_DONE, request),
+    remove: (request: unknown) => ipcRenderer.invoke(IPC.MEETINGS_DELETE, request),
+    exportMarkdown: (request: unknown) =>
+      ipcRenderer.invoke(IPC.MEETINGS_EXPORT_MARKDOWN, request),
   },
 };
 

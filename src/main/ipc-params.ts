@@ -4,18 +4,18 @@
  * 抽成纯函数以便针对性回归测试：所有新 handler 复用 P1 的发送方校验后，
  * 再校验参数类型、取值范围和 ID 格式。
  */
+import { FOCUS_MODES } from '../shared/jobs.ts';
 import type {
+  ActionItemDoneRequest,
   CancelJobRequest,
   ErrorCode,
+  ExportMarkdownRequest,
   FocusMode,
   MeetingIdRequest,
   RetryJobRequest,
   SubmitJobsRequest,
 } from '../shared/jobs.ts';
 import { MAX_BATCH_FILES } from './audio.ts';
-
-/** 合法的关注重点。 */
-export const FOCUS_MODES: FocusMode[] = ['summary', 'architecture', 'todos'];
 
 /** 合法 UUID。 */
 const UUID_RE =
@@ -107,4 +107,58 @@ export function parseMeetingIdRequest(
   const body = raw as Partial<MeetingIdRequest>;
   if (!isUuid(body.meetingId)) return { ok: false, code: 'INVALID_INPUT' };
   return { ok: true, request: { meetingId: body.meetingId } };
+}
+
+/** 校验行动项勾选请求。 */
+export function parseActionItemDoneRequest(
+  raw: unknown
+): { ok: true; request: ActionItemDoneRequest } | { ok: false; code: ErrorCode } {
+  if (typeof raw !== 'object' || raw === null) return { ok: false, code: 'INVALID_INPUT' };
+  const body = raw as Partial<ActionItemDoneRequest>;
+  if (!isUuid(body.meetingId)) return { ok: false, code: 'INVALID_INPUT' };
+  if (
+    typeof body.actionIndex !== 'number' ||
+    !Number.isInteger(body.actionIndex) ||
+    body.actionIndex < 0
+  ) {
+    return { ok: false, code: 'INVALID_INPUT' };
+  }
+  if (typeof body.done !== 'boolean') return { ok: false, code: 'INVALID_INPUT' };
+  return {
+    ok: true,
+    request: {
+      meetingId: body.meetingId,
+      actionIndex: body.actionIndex,
+      done: body.done,
+    },
+  };
+}
+
+/** 校验 Markdown 导出请求。渲染进程不传目标路径或正文。 */
+export function parseExportMarkdownRequest(
+  raw: unknown
+): { ok: true; request: ExportMarkdownRequest } | { ok: false; code: ErrorCode } {
+  if (typeof raw !== 'object' || raw === null) return { ok: false, code: 'INVALID_INPUT' };
+  const body = raw as Partial<ExportMarkdownRequest>;
+  if (!isUuid(body.meetingId)) return { ok: false, code: 'INVALID_INPUT' };
+  if (typeof body.includeTranscript !== 'boolean') return { ok: false, code: 'INVALID_INPUT' };
+  return {
+    ok: true,
+    request: {
+      meetingId: body.meetingId,
+      includeTranscript: body.includeTranscript,
+    },
+  };
+}
+
+/** 校验拖放路径数组。路径本身仍在主进程用 validateAudioFile 复核。 */
+export function parseDroppedPaths(
+  raw: unknown
+): { ok: true; paths: string[] } | { ok: false; code: ErrorCode } {
+  if (!Array.isArray(raw)) return { ok: false, code: 'INVALID_INPUT' };
+  if (raw.length > MAX_BATCH_FILES) return { ok: false, code: 'FILE_LIMIT_EXCEEDED' };
+  if (!raw.every((value) => typeof value === 'string' && value.length > 0 && value.length <= 32768)) {
+    return { ok: false, code: 'INVALID_INPUT' };
+  }
+  return { ok: true, paths: raw as string[] };
 }

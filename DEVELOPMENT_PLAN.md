@@ -453,3 +453,56 @@ queued → transcribing → summarizing → saving → completed
 | P3.4 | 打包版端到端和交接记录 | `npm ci`、`npm test`、`npm run lint`、`npm run build`、`npm run make -- --platform=win32 --arch=x64` 均通过；真实云与离线验证分别回填 |
 
 打包版验收使用独立用户数据目录。先用固定夹具验证取消、重试、存储错误与重启，并用一次获准收费的普通话 MP3 录音走完整 UI 闭环。真实录音或有效凭据缺失时仍完成离线验收，在报告标记真实云未执行及缺什么。真人多人、接近上限的耗时和供应商实际账单单独记录，证据不足时不作发布承诺。回填本节尾部，写清分支与提交、验证命令、产物与签名状态、通过和未通过的场景、真实请求次数及是否实际核对账单。P4 接手发布和干净 Windows 安装验收。
+
+#### P3 交付记录
+
+**状态：P3 工程验收通过；真实云验证未执行。** 2026-12-03 在 `feat/dev-stage3` 工作树完成，尚未提交，等待审查后按 P4 流程处理。
+
+**环境**：Windows 11 专业工作站版 10.0.22621 x64，Node v24.14.0，npm 11.9.0。
+
+**验证命令与结果**
+
+| 命令 | 结果 |
+| --- | --- |
+| `npm ci` | 通过，安装 215 个包；仅有上游 `inflight`、`rimraf`、`glob` 弃用警告 |
+| `npm test` | 104 项全部通过，0 失败；较 P2 新增 13 项 |
+| `npm run lint` | 通过，`tsc --noEmit` 无错误 |
+| `npm run build` | 通过，渲染包 284.45 kB（gzip 82.29 kB） |
+| `npm run make` | 通过，Windows x64 Squirrel 安装包与解包版本均已重新生成 |
+
+**打包产物**：`out/make/squirrel.windows/x64/MeetingDesk-0.1.0 Setup.exe`，156,277,248 字节，**未签名**。解包目录 `out/MeetingDesk-win32-x64/MeetingDesk.exe` 可启动，preload 合约可用，空历史欢迎页无控制台错误。
+
+**离线端到端烟测（通过）**
+
+- 新配置目录显示空历史；`meetings.list()` 返回 `{ items: [], corruptCount: 0 }`，`jobs.list()` 为空。
+- 原生选择器选取 1 秒 WAV（31 KB）后显示文件名、大小和 `00:01`；确认框默认未勾选，未勾选时提交按钮禁用。
+- 勾选确认后缺少密钥，逐项显示「缺少 ElevenLabs API 密钥」并提供设置入口；未创建任务、未发起云请求。
+- 用临时会议夹具验证中文标题、空说话人为「未识别」、空负责人/截止为「未指定」、证据 ID 点击后切换到逐字稿并高亮对应片段。
+- 行动项勾选写盘成功后才更新界面；从 `[0]` 变为 `[0, 1]`，重新读取一致。
+- 通过 Windows 原生另存为导出 Markdown，默认不含逐字稿，勾选状态输出为 `[x]`；文件为 UTF-8 中文正文，写入后立即读取核对通过。
+- 删除二次确认后返回空历史；会议 JSON 与任务草稿均被删除，重启不复现。
+- 失败任务夹具显示「可能已计费」，重试需重新勾选确认；`SOURCE_UNAVAILABLE` 时引导重新选择原录音，未确认前按钮禁用。
+- 以上夹具与临时 WAV、导出文件均已从用户数据目录和临时目录清理；本轮未使用独立 `userData` 目录，使用的是原本为空的开发/打包默认目录。
+
+**实现要点**
+
+- 新增 `jobs.selectDroppedFiles()`（preload 内 `webUtils.getPathForFile`）、`jobs.selectRetryFile()`、`meetings.setActionItemDone()`、`meetings.delete()`、`meetings.exportMarkdown()`。
+- `meetings.list()` 改为 `{ items, corruptCount }`；会议读取校验嵌套逐字稿、证据条目与行动项勾选。
+- 完成后清理任务中的源路径与重复逐字稿/纪要，保留快照、幂等标记和清理记录；重启对账执行同一清理。
+- Markdown 纯函数位于 `src/shared/markdown.ts`；导出使用同目录独占临时文件和原子替换，取消无写入。
+- 正式路径移除原型模拟数据、实时录音、悬浮条、模板与 Word 导出；设置页仅保留两家凭据和云处理说明；无桌面桥时显示「请在桌面应用中使用」。
+- 修复 Forge 开发态误用生产 CSP 导致 React preamble 被拦截的问题，改为以注入的 Vite 开发地址判断开发环境。
+- 为避免静默截断，`jobs.selectFiles()` 的返回从数组调整为 `{ items, batchError? }`，超过 10 个时整批拒绝并提示重选。
+
+**新增回归覆盖**
+
+- `tests/markdown.test.ts`（7 项）：转义、逐字稿开关、勾选状态、空字段、证据出处、文件名清理。
+- `tests/ipc-params.test.ts`（+3 项）：行动项、导出、拖放路径与批次上限。
+- `tests/job-store.test.ts`（+3 项、改 2 项）：行动项持久化与越界、完成任务清理、对账清理。
+
+**未通过 / 未执行**
+
+- **P0/P3 真实云验证未执行**：无获准使用的 ElevenLabs/华贝密钥与可上传样本，本轮真实请求 0 次，未核对账单。
+- 真人多人会议、含语音 MP3、接近 60 分钟的长文件、实际费用与耗时仍待验证；证据不足，不作对外承诺。
+- 安装包未签名；未在干净 Windows 11 环境重装验收，留给 P4。
+- 真实录音拖放仅通过代码路径与主进程参数测试覆盖，未在桌面端手工拖入真实音频。

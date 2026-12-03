@@ -9,7 +9,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   isUuid,
+  parseActionItemDoneRequest,
   parseCancelRequest,
+  parseDroppedPaths,
+  parseExportMarkdownRequest,
   parseMeetingIdRequest,
   parseRetryRequest,
   parseSubmitRequest,
@@ -110,4 +113,39 @@ test('重试请求：非法选择 ID 被拒绝', () => {
 test('会议详情请求：非法 meetingId 被拒绝', () => {
   assert.equal(parseMeetingIdRequest({ meetingId: '../secrets' }).ok, false);
   assert.equal(parseMeetingIdRequest({ meetingId: UUID }).ok, true);
+});
+
+test('行动项勾选请求：校验 UUID、非负整数下标与布尔值', () => {
+  assert.equal(parseActionItemDoneRequest({ meetingId: UUID, actionIndex: 0, done: true }).ok, true);
+  assert.equal(parseActionItemDoneRequest({ meetingId: UUID, actionIndex: -1, done: true }).ok, false);
+  assert.equal(parseActionItemDoneRequest({ meetingId: UUID, actionIndex: 1.5, done: true }).ok, false);
+  assert.equal(parseActionItemDoneRequest({ meetingId: UUID, actionIndex: 0, done: 'yes' }).ok, false);
+  assert.equal(parseActionItemDoneRequest({ meetingId: '../x', actionIndex: 0, done: true }).ok, false);
+});
+
+test('Markdown 导出请求：校验 UUID 与布尔选项', () => {
+  assert.equal(
+    parseExportMarkdownRequest({ meetingId: UUID, includeTranscript: false }).ok,
+    true
+  );
+  assert.equal(
+    parseExportMarkdownRequest({ meetingId: UUID, includeTranscript: 'no' }).ok,
+    false
+  );
+  assert.equal(
+    parseExportMarkdownRequest({ meetingId: 'x', includeTranscript: true }).ok,
+    false
+  );
+});
+
+test('拖放路径：拒绝非字符串、空路径与超限批次', () => {
+  assert.equal(parseDroppedPaths(['C:\\a.wav']).ok, true);
+  assert.equal(parseDroppedPaths(['C:\\a.wav', 123]).ok, false);
+  assert.equal(parseDroppedPaths(['']).ok, false);
+  assert.equal(parseDroppedPaths('C:\\a.wav').ok, false);
+  const tooMany = Array.from({ length: 11 }, (_, i) => `C:\\${i}.wav`);
+  const parsed = parseDroppedPaths(tooMany);
+  assert.equal(parsed.ok, false);
+  if (parsed.ok) throw new Error('unreachable');
+  assert.equal(parsed.code, 'FILE_LIMIT_EXCEEDED');
 });
