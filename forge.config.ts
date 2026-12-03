@@ -9,7 +9,9 @@ const config: ForgeConfig = {
     asar: true,
   },
   rebuildConfig: {},
-  makers: [new MakerSquirrel({})],
+  makers: [new MakerSquirrel({
+    authors: 'MeetingDesk Contributors',
+  })],
   plugins: [
     new VitePlugin({
       // 主进程与预加载脚本分别构建为 .vite/build/*.cjs

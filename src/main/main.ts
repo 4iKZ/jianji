@@ -20,6 +20,7 @@ import type {
   TestKeyResult,
 } from '../shared/credentials';
 import { CredentialStore } from './credentials';
+import { validateSender } from './sender-validation';
 
 // @electron-forge/plugin-vite 在构建时注入的常量。
 // 渲染进程名为 main_window → MAIN_WINDOW_VITE_DEV_SERVER_URL / MAIN_WINDOW_VITE_NAME
@@ -135,22 +136,26 @@ function setupContentSecurityPolicy(): void {
 /**
  * 注册 IPC 处理器。
  *
- * 每个 handler 校验：
+ * 每个 handler 统一校验：
  * - 发送者必须是主窗口（防止其他窗口或 frame 调用）
+ * - 发送 frame 必须是主 frame（防止子 frame 调用）
+ * - 来源页面必须是预期入口（生产：本地打包页面；开发：Vite dev server）
  * - 参数类型与长度
+ *
+ * 缺少 frame、子 frame、其他窗口或非预期页面应被拒绝，
+ * 且不能读取状态或修改凭据。
  */
 function registerIpcHandlers(): void {
-  // 校验发送者是否为主窗口
-  const isFromMainWindow = (sender: Electron.WebContents): boolean => {
-    return mainWindow !== null && sender.id === mainWindow.webContents.id;
-  };
+  // 构造校验环境：传入当前主窗口引用与 dev server URL
+  const validationEnv = (): Parameters<typeof validateSender>[0] => ({
+    mainWindow: mainWindow as Parameters<typeof validateSender>[0]['mainWindow'],
+    devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL ?? '',
+  });
 
   ipcMain.handle(
     IPC.GET_CREDENTIAL_STATUS,
     (event): CredentialStatus => {
-      if (!isFromMainWindow(event.sender)) {
-        return { configured: false };
-      }
+      if (validateSender(validationEnv(), event)) return { configured: false };
       return { configured: credentialStore.isConfigured() };
     }
   );
@@ -158,9 +163,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC.SAVE_API_KEY,
     (event, apiKey: unknown): OperationResult => {
-      if (!isFromMainWindow(event.sender)) {
-        return { success: false, error: 'unauthorized_sender' };
-      }
+      const err = validateSender(validationEnv(), event);
+      if (err) return { success: false, error: err };
       if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
         return { success: false, error: 'invalid_input' };
       }
@@ -174,9 +178,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC.CLEAR_API_KEY,
     (event): OperationResult => {
-      if (!isFromMainWindow(event.sender)) {
-        return { success: false, error: 'unauthorized_sender' };
-      }
+      const err = validateSender(validationEnv(), event);
+      if (err) return { success: false, error: err };
       const ok = credentialStore.clear();
       return ok
         ? { success: true }
@@ -187,9 +190,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC.TEST_API_KEY,
     (event, apiKey: unknown): TestKeyResult => {
-      if (!isFromMainWindow(event.sender)) {
-        return { ok: false, category: 'unknown', message: 'unauthorized_sender' };
-      }
+      const err = validateSender(validationEnv(), event);
+      if (err) return { ok: false, category: 'unknown', message: err };
       if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
         return {
           ok: false,
@@ -200,8 +202,6 @@ function registerIpcHandlers(): void {
       const key = apiKey.trim();
 
       // P1 阶段：仅做本地格式校验。
-      // Gemini API 密钥通常以 "AIza" 开头，长度约 39 字符。
-      // 真实连通性测试（调用 Gemini API list models）在 P2 接入后实现。
       if (!key.startsWith('AIza') || key.length < 20) {
         return {
           ok: false,
