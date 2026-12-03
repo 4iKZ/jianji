@@ -9,7 +9,7 @@ import type { EvidenceItem, MeetingDetail } from './jobs.ts';
 import { formatDateTime, formatDurationMs, formatTimestamp } from './format.ts';
 
 /** Windows 保留文件名。 */
-const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/i;
 
 /** 转义 Markdown 控制字符与 HTML 标记。 */
 export function escapeMarkdownText(text: string): string {
@@ -17,7 +17,7 @@ export function escapeMarkdownText(text: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/([\\`*_{}\[\]()#|])/g, '\\$1');
+    .replace(/([\\`*_{}\[\]()#|~])/g, '\\$1');
 }
 
 /** 单行文本：转义后压平换行。 */
@@ -28,8 +28,10 @@ function inlineText(text: string): string {
 /** 多行文本：逐行转义，保留段落。 */
 function blockText(text: string): string {
   return text
-    .split(/\r?\n/)
-    .map((line) => escapeMarkdownText(line))
+    .split(/\r\n?|\n/)
+    .map((line) => escapeMarkdownText(line.trim())
+      .replace(/^([-+=])/, '\\$1')
+      .replace(/^(\d{1,9})\.(?=\s)/, '$1\\.'))
     .join('\n');
 }
 
@@ -46,8 +48,8 @@ export function sanitizeExportFileName(title: string): string {
     .trim()
     .replace(/[. ]+$/g, '');
   if (!name) name = '会议纪要';
-  if (RESERVED_NAMES.test(name)) name = `_${name}`;
   name = name.slice(0, 80).replace(/[. ]+$/g, '');
+  if (RESERVED_NAMES.test(name.split('.')[0].trimEnd())) name = `_${name}`;
   return name || '会议纪要';
 }
 

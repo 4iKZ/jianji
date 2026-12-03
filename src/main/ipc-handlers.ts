@@ -280,7 +280,11 @@ export function registerIpcHandlers(ctx: IpcContext): void {
 
   ipcMain.handle(IPC.JOBS_LIST, (event): IpcResult<JobSnapshot[]> => {
     if (validateSender(validationEnv(), event)) return { ok: false, code: 'UNAUTHORIZED' };
-    return { ok: true, data: ctx.jobQueue.list() };
+    try {
+      return { ok: true, data: ctx.jobQueue.list() };
+    } catch {
+      return { ok: false, code: 'STORAGE_ERROR' };
+    }
   });
 
   ipcMain.handle(
@@ -315,7 +319,11 @@ export function registerIpcHandlers(ctx: IpcContext): void {
 
   ipcMain.handle(IPC.MEETINGS_LIST, (event): IpcResult<MeetingListData> => {
     if (validateSender(validationEnv(), event)) return { ok: false, code: 'UNAUTHORIZED' };
-    return { ok: true, data: ctx.jobStore.listMeetingSummaries() };
+    try {
+      return { ok: true, data: ctx.jobStore.listMeetingSummaries() };
+    } catch {
+      return { ok: false, code: 'STORAGE_ERROR' };
+    }
   });
 
   ipcMain.handle(
@@ -397,9 +405,10 @@ export function registerIpcHandlers(ctx: IpcContext): void {
       if (result.canceled || !result.filePath) {
         return { ok: true, data: { status: 'cancelled' } };
       }
-      const target = result.filePath.toLowerCase().endsWith('.md')
-        ? result.filePath
-        : `${result.filePath}.md`;
+      const target = result.filePath;
+      if (path.extname(target).toLowerCase() !== '.md') {
+        return { ok: false, code: 'INVALID_INPUT' };
+      }
 
       const detail = toMeetingDetail(meeting);
       const markdown = buildMarkdownDocument(
@@ -411,7 +420,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
       // 同目录独占临时文件写完后替换，失败保留原目标
       const tempPath = path.join(
         path.dirname(target),
-        `.${path.basename(target)}.${crypto.randomUUID()}.tmp`
+        `.${crypto.randomUUID()}.tmp`
       );
       try {
         fs.writeFileSync(tempPath, markdown, { encoding: 'utf8', flag: 'wx' });

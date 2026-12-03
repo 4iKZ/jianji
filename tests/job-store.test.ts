@@ -111,6 +111,9 @@ test('只有版本号的 JSON 不会被当成有效任务或会议', () => {
   assert.equal(store.listMeetingSummaries().corruptCount, 1);
   assert.equal(store.readMeeting(UUID_A), null);
   assert.equal(store.corruptions.length, 2);
+
+  fs.unlinkSync(path.join(dir, 'data-v1', 'meetings', `${UUID_A}.json`));
+  assert.equal(store.listMeetingSummaries().corruptCount, 0);
 });
 
 test('未知任务状态或处理重点被当作损坏记录', () => {

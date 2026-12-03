@@ -237,17 +237,12 @@ export class JobStore {
   }
 
   /** 读取全部会议记录，损坏文件被跳过并记录在 corruptions。 */
-  listMeetings(): MeetingRecord[] {
-    return this.listRecords<MeetingRecord>(this.meetingsDir, 'meeting');
+  listMeetings(onCorrupt?: () => void): MeetingRecord[] {
+    return this.listRecords<MeetingRecord>(this.meetingsDir, 'meeting', onCorrupt);
   }
 
-  private listRecords<T>(dir: string, kind: 'job' | 'meeting'): T[] {
-    let names: string[];
-    try {
-      names = fs.readdirSync(dir);
-    } catch {
-      return [];
-    }
+  private listRecords<T>(dir: string, kind: 'job' | 'meeting', onCorrupt?: () => void): T[] {
+    const names = fs.readdirSync(dir);
     const out: T[] = [];
     for (const name of names) {
       if (!name.endsWith('.json')) continue;
@@ -258,6 +253,7 @@ export class JobStore {
         out.push(this.readJsonFile(filePath, kind, id) as T);
       } catch (err) {
         this.report(kind, id, err instanceof Error ? err.message : '无法解析');
+        onCorrupt?.();
       }
     }
     return out;
@@ -291,7 +287,9 @@ export class JobStore {
 
   /** 会议摘要列表，按创建时间倒序。同时返回当前扫描到的损坏会议数量。 */
   listMeetingSummaries(): MeetingListData {
-    const items: MeetingSummary[] = this.listMeetings()
+    let corruptCount = 0;
+    const meetings = this.listMeetings(() => { corruptCount += 1; });
+    const items: MeetingSummary[] = meetings
       .map((m) => ({
         meetingId: m.meetingId,
         title: m.title,
@@ -301,10 +299,7 @@ export class JobStore {
         headline: m.minutes.summary.slice(0, 80),
       }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return {
-      items,
-      corruptCount: this.corruptions.filter((report) => report.kind === 'meeting').length,
-    };
+    return { items, corruptCount };
   }
 
   /**

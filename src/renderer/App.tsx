@@ -47,6 +47,7 @@ export default function App() {
   const [meetingsLoading, setMeetingsLoading] = useState(true);
   const [meetingsError, setMeetingsError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<JobSnapshot[]>([]);
+  const [jobsError, setJobsError] = useState<string | null>(null);
   const [meetingDetail, setMeetingDetail] = useState<MeetingDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -54,6 +55,8 @@ export default function App() {
 
   const mountedRef = useRef(true);
   const jobsInFlightRef = useRef(false);
+  const jobsRefreshPendingRef = useRef(false);
+  const meetingsRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
   const previousJobStatusesRef = useRef<Map<string, JobStatus>>(new Map());
 
@@ -84,24 +87,37 @@ export default function App() {
   }, []);
 
   const loadMeetings = useCallback(async () => {
-    const result = await api.meetings.list();
-    if (!mountedRef.current) return;
+    const requestId = ++meetingsRequestRef.current;
+    const result = await api.meetings.list().catch(() => ({ ok: false, code: 'STORAGE_ERROR' }) as const);
+    if (!mountedRef.current || requestId !== meetingsRequestRef.current) return;
     if (result.ok) {
       setMeetings(result.data.items);
       setCorruptCount(result.data.corruptCount);
       setMeetingsError(null);
     } else {
-      setMeetingsError(errorMessage(result.code, result.provider));
+      setMeetingsError(errorMessage(result.code));
     }
     setMeetingsLoading(false);
   }, []);
 
   const loadJobs = useCallback(async () => {
-    if (jobsInFlightRef.current) return;
+    if (jobsInFlightRef.current) {
+      jobsRefreshPendingRef.current = true;
+      return;
+    }
     jobsInFlightRef.current = true;
     try {
-      const result = await api.jobs.list();
-      if (result.ok && mountedRef.current) setJobs(result.data);
+      do {
+        jobsRefreshPendingRef.current = false;
+        const result = await api.jobs.list().catch(() => ({ ok: false, code: 'STORAGE_ERROR' }) as const);
+        if (!mountedRef.current) return;
+        if (result.ok) {
+          setJobs(result.data);
+          setJobsError(null);
+        } else {
+          setJobsError(errorMessage(result.code));
+        }
+      } while (jobsRefreshPendingRef.current);
     } finally {
       jobsInFlightRef.current = false;
     }
@@ -121,7 +137,7 @@ export default function App() {
   }, [hasActiveJobs, loadJobs]);
 
   useEffect(() => {
-    if (view === 'list' || view === 'import') void loadJobs();
+    if (view === 'import') void loadJobs();
   }, [view, loadJobs]);
 
   // 任务变为 completed 时刷新会议列表
@@ -142,12 +158,12 @@ export default function App() {
     setDetailError(null);
     setDetailLoading(true);
 
-    const result = await api.meetings.get({ meetingId });
+    const result = await api.meetings.get({ meetingId }).catch(() => ({ ok: false, code: 'STORAGE_ERROR' }) as const);
     // 快速切换时忽略旧响应
     if (requestId !== detailRequestRef.current || !mountedRef.current) return;
     setDetailLoading(false);
     if (result.ok) setMeetingDetail(result.data);
-    else setDetailError(errorMessage(result.code, result.provider));
+    else setDetailError(errorMessage(result.code));
   }, []);
 
   const backToList = useCallback(() => {
@@ -166,7 +182,7 @@ export default function App() {
         meetingId: meetingDetail.meetingId,
         actionIndex: index,
         done,
-      });
+      }).catch(() => ({ ok: false }) as const);
       if (!result.ok) return false;
       setMeetingDetail((prev) => {
         if (!prev || prev.meetingId !== meetingDetail.meetingId) return prev;
@@ -182,7 +198,7 @@ export default function App() {
 
   const handleDeleteMeeting = useCallback(async (): Promise<boolean> => {
     if (!meetingDetail) return false;
-    const result = await api.meetings.remove({ meetingId: meetingDetail.meetingId });
+    const result = await api.meetings.remove({ meetingId: meetingDetail.meetingId }).catch(() => ({ ok: false }) as const);
     if (!result.ok) return false;
     detailRequestRef.current += 1;
     setMeetingDetail(null);
@@ -198,7 +214,7 @@ export default function App() {
       const result = await api.meetings.exportMarkdown({
         meetingId: meetingDetail.meetingId,
         includeTranscript,
-      });
+      }).catch(() => ({ ok: false }) as const);
       if (!result.ok) return 'error';
       return result.data.status;
     },
@@ -235,7 +251,7 @@ export default function App() {
                 重新加载
               </button>
             </CenteredPanel>
-          ) : meetings.length === 0 ? (
+          ) : meetings.length === 0 && corruptCount === 0 ? (
             <WelcomeView
               onGoImport={() => setView('import')}
               onGoSettings={() => setView('settings')}
@@ -295,15 +311,16 @@ export default function App() {
           </>
         )}
 
-        {view === 'import' && (
+        <div hidden={view !== 'import'}>
           <ImportMediaView
             jobs={jobs}
+            jobsError={jobsError}
             onOpenMeeting={(meetingId) => void openMeeting(meetingId)}
             onRefreshJobs={loadJobs}
             onNotify={notify}
             onGoSettings={() => setView('settings')}
           />
-        )}
+        </div>
 
         {view === 'settings' && <SettingsView onBack={backToList} />}
       </main>

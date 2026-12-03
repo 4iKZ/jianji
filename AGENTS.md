@@ -30,9 +30,8 @@ Electron 45、React 19、TypeScript 7、Vite 8、Tailwind CSS 4、electron-forge
 
 ## 当前状态与下一步
 
-- 截至 2026-12-03，P1—P3 已实现并通过工程验收；P3 在 `feat/dev-stage3` 等待人工审核后合入。
-- 已通过：`npm test`（105 项）、`npm run lint`、`npm run build`、Windows x64 打包。
-- 未验证：真实 ElevenLabs/华贝调用与账单、真人多人/含语音 MP3/长文件、安装包签名、干净 Windows 11 安装。
-- 下一步：人工审核 P3，随后按 `DEVELOPMENT_PLAN.md` 第 5 节进入 P4（Windows CI、README、签名与干净安装验收）。
+- 截至 2026-12-03，P1—P3 已合入 `main`。P3 独立复验通过 106 项测试、类型检查、构建、Windows x64 打包和离线烟测。
+- P2 已验证合成 WAV 的真实双服务链路。P3 打包界面的收费链路、真人多人、含语音 MP3、长文件和账单仍待验证。
+- 下一步按 `DEVELOPMENT_PLAN.md` 第 5 节进入 P4，完成 Windows CI、README、安装包签名与干净 Windows 11 安装验收。
 
 完整计划、接口契约、阶段交付记录与验证边界见 `DEVELOPMENT_PLAN.md`；本文件只保留长期有效的入口信息，不重复阶段日志。

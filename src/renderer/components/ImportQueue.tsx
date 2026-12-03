@@ -63,7 +63,8 @@ export const ImportQueue: React.FC<ImportQueueProps> = ({
 
   const handleCancel = async (job: JobSnapshot) => {
     setCancelBusyId(job.jobId);
-    const result = await api.jobs.cancel({ jobId: job.jobId });
+    const result = await api.jobs.cancel({ jobId: job.jobId })
+      .catch(() => ({ ok: false, code: 'STORAGE_ERROR' }) as const);
     setCancelBusyId(null);
     if (result.ok) {
       onNotify(`已取消「${job.fileName}」`);
@@ -79,7 +80,7 @@ export const ImportQueue: React.FC<ImportQueueProps> = ({
       jobId,
       consent: true,
       ...(selectionId ? { selectionId } : {}),
-    });
+    }).catch(() => ({ ok: false, code: 'STORAGE_ERROR', provider: undefined }) as const);
     setRetryBusy(false);
 
     if (result.ok) {
@@ -103,13 +104,20 @@ export const ImportQueue: React.FC<ImportQueueProps> = ({
   };
 
   const handleSelectRetryFile = async (jobId: string) => {
-    const item = await api.jobs.selectRetryFile();
-    if (!item) return;
-    if ('code' in item) {
-      onNotify(errorMessage(item.code));
-      return;
+    setRetryBusy(true);
+    try {
+      const item = await api.jobs.selectRetryFile();
+      if (!item) return;
+      if ('code' in item) {
+        onNotify(errorMessage(item.code));
+        return;
+      }
+      await submitRetry(jobId, item.selectionId);
+    } catch {
+      onNotify('无法重新选择录音，请重试');
+    } finally {
+      setRetryBusy(false);
     }
-    await submitRetry(jobId, item.selectionId);
   };
 
   if (jobs.length === 0) {

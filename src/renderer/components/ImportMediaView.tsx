@@ -13,6 +13,7 @@ import { PendingSelectionCard } from './PendingSelectionCard';
 
 interface ImportMediaViewProps {
   jobs: JobSnapshot[];
+  jobsError: string | null;
   onOpenMeeting: (meetingId: string) => void;
   onRefreshJobs: () => void | Promise<void>;
   onNotify: (message: string) => void;
@@ -41,6 +42,7 @@ const MAX_BATCH_FILES = 10;
 
 export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
   jobs,
+  jobsError,
   onOpenMeeting,
   onRefreshJobs,
   onNotify,
@@ -70,7 +72,7 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
   };
 
   const handleSelectFiles = async () => {
-    if (selecting) return;
+    if (selecting || submitting) return;
     setSelecting(true);
     setBatchError(null);
     try {
@@ -80,6 +82,8 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
         return;
       }
       applySelection(result.items);
+    } catch {
+      setBatchError('无法打开本地文件选择器，请重试');
     } finally {
       setSelecting(false);
     }
@@ -88,7 +92,7 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
   const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    if (selecting) return;
+    if (selecting || submitting) return;
     const files = Array.from(event.dataTransfer.files);
     if (files.length === 0) return;
     if (files.length > MAX_BATCH_FILES) {
@@ -104,13 +108,15 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
         return;
       }
       applySelection(result.items);
+    } catch {
+      setBatchError('无法读取拖入的录音，请重试');
     } finally {
       setSelecting(false);
     }
   };
 
   const handleSubmit = async () => {
-    if (submitting || validItems.length === 0 || !consent) return;
+    if (selecting || submitting || validItems.length === 0 || !consent) return;
     const selectionIds = validItems.map((item) => ('selectionId' in item ? item.selectionId : ''));
     setSubmitting(true);
     setSubmitError(null);
@@ -148,6 +154,9 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
         setSubmitError(`有 ${failed.length} 个文件未能提交，请查看下方原因`);
       }
       await onRefreshJobs();
+    } catch {
+      setSubmitError('提交结果未能确认，请先刷新任务队列');
+      await onRefreshJobs();
     } finally {
       setSubmitting(false);
       setConsent(false);
@@ -175,6 +184,7 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
           tabIndex={0}
           aria-disabled={selecting}
           onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return;
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
               void handleSelectFiles();
@@ -212,7 +222,7 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
               event.stopPropagation();
               void handleSelectFiles();
             }}
-            disabled={selecting}
+            disabled={selecting || submitting}
             className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span className="font-label text-label-lg">选择本地文件</span>
@@ -286,13 +296,21 @@ export const ImportMediaView: React.FC<ImportMediaViewProps> = ({
           submitError={submitError}
           missingKeyProvider={missingKeyProvider}
           consent={consent}
-          submitting={submitting}
+          submitting={submitting || selecting}
           onConsentChange={setConsent}
           onSubmit={() => void handleSubmit()}
           onGoSettings={onGoSettings}
         />
       )}
 
+      {jobsError && (
+        <div role="alert" className="font-label text-label-lg text-light-error">
+          {jobsError}
+          <button type="button" onClick={() => void onRefreshJobs()} className="ml-3 underline">
+            刷新任务
+          </button>
+        </div>
+      )}
       <ImportQueue
         jobs={jobs}
         onOpenMeeting={onOpenMeeting}

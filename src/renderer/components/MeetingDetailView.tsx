@@ -59,7 +59,7 @@ export const MeetingDetailView: React.FC<MeetingDetailViewProps> = ({
     setExporting(false);
     if (result === 'saved') onNotify('已导出 Markdown');
     else if (result === 'cancelled') onNotify('已取消导出');
-    else onNotify('导出失败，请检查目标位置后重试');
+    else onNotify('导出失败，请使用 .md 文件名并检查目标位置');
   };
 
   const handleDelete = async () => {

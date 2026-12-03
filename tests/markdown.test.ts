@@ -88,6 +88,12 @@ test('标题与模型文本不作为 HTML 或意外链接执行', () => {
   assert.ok(!doc.includes('<方案>'));
 });
 
+test('多行摘要中的列表、标题分隔线和代码缩进按文本导出', () => {
+  const meeting = { ...MEETING, minutes: { ...MEETING.minutes, summary: '首行\n---\n1. 条目\n    缩进' } };
+  const doc = buildMarkdownDocument(meeting, [], false);
+  assert.ok(doc.includes('首行\n\\---\n1\\. 条目\n缩进'));
+});
+
 test('复制结论文本包含勾选状态', () => {
   const text = buildConclusionsText(MEETING, [0]);
   assert.ok(text.includes('[x] 跟进分库方案（负责人：未指定 · 截止：未指定）'));
@@ -98,5 +104,6 @@ test('导出文件名清理 Windows 非法字符、保留名与尾部点空格',
   assert.equal(sanitizeExportFileName('a<b>c:d"e/f\\g|h?i*j'), 'a b c d e f g h i j');
   assert.equal(sanitizeExportFileName(' 会议纪要.  '), '会议纪要');
   assert.equal(sanitizeExportFileName('CON'), '_CON');
+  assert.equal(sanitizeExportFileName('CON.周会'), '_CON.周会');
   assert.equal(sanitizeExportFileName(''), '会议纪要');
 });
