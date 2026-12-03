@@ -13,6 +13,7 @@
  */
 import { app, BrowserWindow, session, ipcMain } from 'electron';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { IPC } from '../shared/ipc-channels';
 import type {
   CredentialStatus,
@@ -26,6 +27,10 @@ import { validateSender } from './sender-validation';
 // 渲染进程名为 main_window → MAIN_WINDOW_VITE_DEV_SERVER_URL / MAIN_WINDOW_VITE_NAME
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
 declare const MAIN_WINDOW_VITE_NAME: string;
+
+const rendererEntryUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL
+  ? new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL)
+  : pathToFileURL(path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`));
 
 const credentialStore = new CredentialStore();
 let mainWindow: BrowserWindow | null = null;
@@ -57,9 +62,8 @@ function createWindow(): BrowserWindow {
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       // 开发模式：允许导航到 dev server 自身（HMR 刷新）
       try {
-        const allowed = new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin;
         const target = new URL(url).origin;
-        if (target !== allowed) {
+        if (target !== rendererEntryUrl.origin) {
           event.preventDefault();
         }
       } catch {
@@ -75,14 +79,7 @@ function createWindow(): BrowserWindow {
     win.show();
   });
 
-  // 加载渲染进程入口
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    void win.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
-  } else {
-    void win.loadFile(
-      path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`)
-    );
-  }
+  void win.loadURL(rendererEntryUrl.href);
 
   return win;
 }
@@ -146,10 +143,9 @@ function setupContentSecurityPolicy(): void {
  * 且不能读取状态或修改凭据。
  */
 function registerIpcHandlers(): void {
-  // 构造校验环境：传入当前主窗口引用与 dev server URL
   const validationEnv = (): Parameters<typeof validateSender>[0] => ({
-    mainWindow: mainWindow as Parameters<typeof validateSender>[0]['mainWindow'],
-    devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL ?? '',
+    mainWindow,
+    expectedUrl: rendererEntryUrl,
   });
 
   ipcMain.handle(
