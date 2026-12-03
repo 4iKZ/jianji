@@ -20,14 +20,12 @@
 
 ## 2. 当前仓库与交接基线
 
-- 仓库路径为 `D:\trae-cn\workspace\jianji`。编写时 `main` 与 `origin/main` 位于 `0ef6625`，第一阶段迁移在工作区，尚未提交。从当前工作区接手。若新 agent 在另一个工作树启动，先确认迁移和本文件已进入其工作树。
-- [前端入口](src/renderer/main.tsx) 与 [应用状态](src/renderer/App.tsx) 已在 `src/renderer/`。迁移时 15 个源码文件与原 Git 内容逐一比对一致，入口、路径和别名已调整。现有 `npm run lint`、`npm run build` 和浏览器冒烟通过。
-- [导入页](src/renderer/components/ImportMediaView.tsx) 和 `App.tsx` 当前用定时器生成样例。页面文案中的 2 GB、视频格式、离线解析和说话人区分应随真实能力一起修正。
-- [初始化数据](src/renderer/data/initialData.ts) 含样例历史、导入任务和实时逐字稿。[类型](src/renderer/types/meeting.ts) 使用字符串时间戳和展示状态。保留现有展示模型，按需映射真实任务和持久化格式。新安装从空历史开始，样例保留在开发测试路径。
-- [纪要详情](src/renderer/components/MeetingDetailView.tsx) 和 [导出工具](src/renderer/utils/exportMinutes.ts) 已支持 Markdown 格式化。现有 Word 分支只是带 `.docx` 后缀的 HTML，首版从可用导出选项移除。保留传统浏览器数据仅做旧原型参考，正式应用没有旧 Electron 数据需要迁移。
-- [设置](src/renderer/components/SettingsView.tsx)、[欢迎页](src/renderer/components/WelcomeView.tsx)、[导航](src/renderer/components/Sidebar.tsx) 有离线模型、设备或模拟入口。首版保留页面骨架，只展示已支持的能力。设计参考留在 [design/](design/)。
-- 已知依赖问题：默认安装时 Vite 8.4.1 的可选 peer 要求 esbuild 0.27 或 0.28，项目直接声明 0.25。前次验证临时使用 `--legacy-peer-deps`。先核对 esbuild 直接依赖是否有调用，再删除闲置声明或统一到兼容版本。用正常解析生成并提交 `package-lock.json`，以干净的 `npm ci` 为验收。
-- 同一步检查 Windows 下的 `npm run clean`、Vite 配置中 `__dirname` 的兼容提示，以及 AI Studio 遗留依赖、变量和元数据。清理只覆盖确认没有调用的部分，保留 `design/` 作为参考。
+- 仓库路径为 `D:\trae-cn\workspace\jianji`。截至 2026-12-03，P1、P2、P3 均已实现并通过工程验收；`feat/dev-stage3` 的提交 `48c5956`（实现）与 `b47d1ff`（交付记录）等待人工审核后合入 `main`，`main` 与 `origin/main` 当前位于 `78415e3`。
+- 运行与验证入口：`npm ci` 安装依赖；`npm start` 启动 Electron 开发版；`npm test`、`npm run lint`、`npm run build` 为检查门禁；`npm run make -- --platform=win32 --arch=x64` 生成 Windows x64 安装包。已验证 Node v24.14.0、npm 11.9.0。
+- 技术栈：Electron 45、React 19、TypeScript 7、Vite 8、Tailwind CSS 4、electron-forge 8；依赖由 `package-lock.json` 锁定，`npm ci` 可干净安装，无需放宽 peer 依赖。
+- 目录与职责见第 4 节。正式路径已移除原型样例数据、实时录音、悬浮条、模板和 Word 导出；历史列表、详情、行动项勾选、删除与 Markdown 导出均读写真实本地记录，设计参考留在 [design/](design/)。
+- 本地数据：任务与会议保存到 Electron `userData/data-v1/{jobs,meetings}/<uuid>.json`（`schemaVersion: 1`），采用同目录临时文件原子替换；凭据由 `safeStorage` 按服务分别加密保存。`.env.example` 只供验收脚本注入变量，应用本身不读取环境变量。
+- 当前验证边界：`npm test` 105 项全部通过；真实 ElevenLabs/华贝调用与账单、真人多人/含语音 MP3/长文件、安装包签名和干净 Windows 11 安装验收尚未执行。详细交付记录见第 9、10 节，P4 发布与交接按第 5 节表格和第 6 节测试矩阵执行。
 
 ## 3. 用户流程与可验收行为
 
@@ -92,7 +90,7 @@ tests/                              真实流程需要的测试和自制音频�
 
 P0 的云能力验证和 P1 的桌面骨架可以并行，前提是先保护现有迁移并明确文件所有权。P2、P3 可在共享接口固定后并行，集成时以真实任务为唯一数据来源。避免两个 agent 同时编辑 `App.tsx`、`package.json` 或相同构建配置。真实云调用需使用获准产生费用的账号和有权上传的测试音频。测试密钥缺失时可以继续离线实现并保留发布前的云验证待办。
 
-### 当前交接：`feat/dev-stage1` 验收与返工
+### P1 验收与返工记录（历史）
 
 2026-12-03 首次验收提交 `a95c5a8` 时，P1 未通过。下方保留首轮发现和返工记录，当前结论见「P1 最终复验与下一阶段」。
 
@@ -178,7 +176,7 @@ P0 的云能力验证和 P1 的桌面骨架可以并行，前提是先保护现�
 - Electron [安全指南](https://www.electronjs.org/docs/latest/tutorial/security)和 [safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage)。
 - Electron Forge [Vite 插件](https://www.electronforge.io/config/plugins/vite)、[Squirrel.Windows](https://www.electronforge.io/config/makers/squirrel.windows)和 [Windows 签名](https://www.electronforge.io/guides/code-signing/code-signing-windows)。
 
-下一阶段按第 9 节实施 P2。各阶段交付时附改动、运行命令、验证结果和剩余阻塞，P4 用第 6 节逐项验收。
+P2、P3 已按第 9、10 节实施并交付；后续按第 5 节进入 P4 发布与交接，并用第 6 节测试矩阵验收。各阶段交付时仍需附改动、运行命令、验证结果和剩余阻塞。
 
 ## 9. 第二阶段实施任务书（P2）
 
