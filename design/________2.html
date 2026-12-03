@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>实时录音转写 — 简记 MeetingDesk</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="fa250a9c8b125b83===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#D97706',
+        'accent-container': '#FFEDE3',
+        'on-accent-container': '#6E3900',
+        'success': '#196B50',
+        'success-container': '#CBEAD9',
+        'on-success-container': '#003827',
+        'light-primary': '#00563E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1F6F54',
+        'light-on-primary-container': '#A2EFCD',
+        'light-secondary': '#496457',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#CBEAD9',
+        'light-on-secondary-container': '#1B352A',
+        'light-tertiary': '#733C00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#965000',
+        'light-on-tertiary-container': '#FFD7BA',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7FAF6',
+        'light-on-background': '#181C1A',
+        'light-surface': '#F7FAF6',
+        'light-surface-dim': '#D8DBD7',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F4F0',
+        'light-surface-container': '#ECEFEA',
+        'light-surface-container-high': '#E6E9E5',
+        'light-surface-container-highest': '#E0E3DF',
+        'light-on-surface': '#181C1A',
+        'light-surface-variant': '#DAE5DE',
+        'light-on-surface-variant': '#3F4944',
+        'light-outline': '#6F7973',
+        'light-outline-variant': '#BEC9C2',
+        'light-inverse-surface': '#2D312F',
+        'light-inverse-on-surface': '#EEF2ED',
+        'light-inverse-primary': '#8AD6B5',
+        'dark-primary': '#8AD6B5',
+        'dark-on-primary': '#003827',
+        'dark-primary-container': '#1F6F54',
+        'dark-on-primary-container': '#A2EFCD',
+        'dark-secondary': '#AFCDBE',
+        'dark-on-secondary': '#1B352A',
+        'dark-secondary-container': '#344F43',
+        'dark-on-secondary-container': '#CBEAD9',
+        'dark-tertiary': '#FFB77D',
+        'dark-on-tertiary': '#4D2600',
+        'dark-tertiary-container': '#965000',
+        'dark-on-tertiary-container': '#FFD7BA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101412',
+        'dark-on-background': '#E0E3DF',
+        'dark-surface': '#101412',
+        'dark-surface-dim': '#101412',
+        'dark-surface-bright': '#363A37',
+        'dark-surface-container-lowest': '#0B0F0D',
+        'dark-surface-container-low': '#181C1A',
+        'dark-surface-container': '#1C201E',
+        'dark-surface-container-high': '#272B28',
+        'dark-surface-container-highest': '#323633',
+        'dark-on-surface': '#E0E3DF',
+        'dark-surface-variant': '#3F4944',
+        'dark-on-surface-variant': '#BEC9C2',
+        'dark-outline': '#89938D',
+        'dark-outline-variant': '#3F4944',
+        'dark-inverse-surface': '#E0E3DF',
+        'dark-inverse-on-surface': '#2D312F',
+        'dark-inverse-primary': '#196B50',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '28px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex bg-light-surface text-light-on-surface">
+    <!-- Persistent Left Navigation Rail -->
+    <aside class="w-[220px] shrink-0 min-h-screen bg-light-surface-container-low border-r border-light-outline-variant flex flex-col justify-between p-gutter-lg">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center gap-gutter-sm px-gutter-sm pt-gutter-xs">
+          <div class="w-7 h-7 rounded-sm bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">graphic_eq</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-title text-title-md text-light-on-surface leading-tight" data-design-text-token="title-md">简记</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant leading-tight" data-design-text-token="mono-sm">MeetingDesk</span>
+          </div>
+        </div>
+
+        <nav aria-label="主导航" class="flex flex-col gap-gutter-xs">
+          <a href="../meeting-list/MeetingList.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-lg">历史纪要</span>
+          </a>
+          <a href="../live-recording/LiveRecording.html" aria-current="page" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mic</span>
+              <span data-design-text-token="label-lg">实时录音</span>
+            </span>
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="录音进行中" class="inline-block w-2 h-2 rounded-full bg-light-error"></span>
+          </a>
+          <a href="../import-media/ImportMedia.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>
+            <span data-design-text-token="label-lg">导入音视频</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="border-t border-light-outline-variant pt-gutter-md px-gutter-sm flex flex-col gap-gutter-xs">
+        <div class="flex items-center gap-gutter-xs text-success">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">本地转写引擎就绪</span>
+        </div>
+        <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">v1.4.2 · 桌面版</span>
+      </div>
+    </aside>
+
+    <!-- Main Recording Workbench -->
+    <main class="flex-1 min-w-0 p-page-margin">
+      <div class="max-w-[920px] mx-auto flex flex-col gap-gutter-xl">
+        <!-- Recording Control Header -->
+        <header class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-lg">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md flex-1 min-w-[260px]">
+              <!-- COMPONENT: badge-error -->
+              <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-error-container text-light-on-error-container shrink-0">
+                <span class="w-2 h-2 rounded-full bg-light-error"></span>
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">录音中</span>
+              </span>
+
+              <input type="text" aria-label="会议标题" value="订单中心拆分方案同步" class="w-full bg-transparent border-0 border-b border-transparent focus:border-light-primary p-0 font-headline text-headline-md text-light-on-surface focus:ring-0">
+            </div>
+
+            <div class="flex items-center gap-gutter-md">
+              <span class="font-mono text-mono-lg text-light-on-surface tabular-nums" data-design-text-token="mono-lg">00:14:32</span>
+            </div>
+          </div>
+
+          <!-- Audio Source & Waveform Strip -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-lg pt-gutter-md border-t border-light-outline-variant">
+            <div class="flex items-center gap-gutter-lg">
+              <div class="flex items-center gap-gutter-xs text-light-on-surface-variant">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">volume_up</span>
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">声源：系统声音 + 麦克风</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs text-light-on-surface-variant">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">translate</span>
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">识别语言：中英混合</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <!-- COMPONENT: button-secondary -->
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">pause</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">暂停</span>
+              </button>
+
+              <!-- COMPONENT: button-with-icon -->
+              <a href="../meeting-detail/MeetingDetail.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">stop_circle</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">结束并生成纪要</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Architectural Audio Level Bars -->
+          <div class="bg-light-surface-container-low rounded-sm px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md" aria-label="实时音频波形">
+            <div class="flex items-center gap-[4px] h-6 flex-1 overflow-hidden">
+              <span class="w-1 h-2 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-4 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-5 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-3 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-6 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-4 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-2 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-5 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-3 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-4 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-6 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-2 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-4 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-5 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-3 bg-light-primary rounded-full"></span>
+              <span class="w-1 h-2 bg-light-outline-variant rounded-full"></span>
+              <span class="w-1 h-2 bg-light-outline-variant rounded-full"></span>
+              <span class="w-1 h-2 bg-light-outline-variant rounded-full"></span>
+              <span class="w-1 h-2 bg-light-outline-variant rounded-full"></span>
+              <span class="w-1 h-2 bg-light-outline-variant rounded-full"></span>
+            </div>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0" data-design-text-token="mono-sm">-14 dB · 采样率 48kHz</span>
+          </div>
+        </header>
+
+        <!-- Real-time Draft Key Takeaways -->
+        <section aria-label="实时提炼要点" class="bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <h2 class="font-title text-title-md text-light-on-surface flex items-center gap-gutter-xs" data-design-text-token="title-md">
+              <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">auto_awesome</span>
+              <span>实时捕捉结论</span>
+            </h2>
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">随对话自动增量更新</span>
+          </div>
+          <ul class="flex flex-col gap-gutter-xs font-body text-body-sm text-light-on-surface-variant">
+            <li class="flex items-baseline gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-light-primary shrink-0">01</span>
+              <span data-design-text-token="body-sm">订单主表按租户 ID 分库，历史归档表保留 180 天在线查询。</span>
+            </li>
+            <li class="flex items-baseline gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-light-primary shrink-0">02</span>
+              <span data-design-text-token="body-sm">双写验证阶段需保持 7 天零差异，方可切走旧库读流量。</span>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Live Transcript Stream -->
+        <section aria-label="实时转写逐字稿" class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-lg">
+          <header class="flex items-center justify-between pb-gutter-md border-b border-light-outline-variant">
+            <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">实时转写流</h2>
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">已识别 3 位发言人</span>
+          </header>
+
+          <div class="flex flex-col gap-gutter-lg">
+            <article class="flex gap-gutter-lg">
+              <div class="w-24 shrink-0 flex flex-col">
+                <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">周明</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">00:12:08</span>
+              </div>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty flex-1" data-design-text-token="body-md">
+                如果按租户 ID 做分片键，大客户单表行数还是会偏高，但结合 180 天冷热归档后，单分片可以稳定控制在两千万行以内。
+              </p>
+            </article>
+
+            <article class="flex gap-gutter-lg">
+              <div class="w-24 shrink-0 flex flex-col">
+                <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">陈雪</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">00:13:15</span>
+              </div>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty flex-1" data-design-text-token="body-md">
+                同意这个边界。对账脚本这边我们配合跑双写校验，建议连续 7 天零差异后再切读流量，避免回滚成本。
+              </p>
+            </article>
+
+            <article class="flex gap-gutter-lg bg-light-surface-container-low p-gutter-md rounded-sm border border-light-outline-variant">
+              <div class="w-24 shrink-0 flex flex-col">
+                <span class="font-label text-label-lg text-light-primary" data-design-text-token="label-lg">林致远</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">00:14:26</span>
+              </div>
+              <p class="font-body text-body-md text-light-on-surface text-pretty flex-1" data-design-text-token="body-md">
+                那就先按这个方案拍板，明天上午把灰度开关和监控告警项补进发布清单里，下周一启动双写...
+              </p>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>

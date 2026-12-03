@@ -1,0 +1,6 @@
+{
+  "name": "简记 MeetingDesk",
+  "description": "本地离线会议录音转写与结构化纪要桌面工作台 — 优先呈现核心结论、风险待确认与行动项。",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

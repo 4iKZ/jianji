@@ -1,0 +1,409 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q4 支付改版方案评审 — 简记 MeetingDesk</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="fa250a9c8b125b83===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#D97706',
+        'accent-container': '#FFEDE3',
+        'on-accent-container': '#6E3900',
+        'success': '#196B50',
+        'success-container': '#CBEAD9',
+        'on-success-container': '#003827',
+        'light-primary': '#00563E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1F6F54',
+        'light-on-primary-container': '#A2EFCD',
+        'light-secondary': '#496457',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#CBEAD9',
+        'light-on-secondary-container': '#1B352A',
+        'light-tertiary': '#733C00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#965000',
+        'light-on-tertiary-container': '#FFD7BA',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7FAF6',
+        'light-on-background': '#181C1A',
+        'light-surface': '#F7FAF6',
+        'light-surface-dim': '#D8DBD7',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F4F0',
+        'light-surface-container': '#ECEFEA',
+        'light-surface-container-high': '#E6E9E5',
+        'light-surface-container-highest': '#E0E3DF',
+        'light-on-surface': '#181C1A',
+        'light-surface-variant': '#DAE5DE',
+        'light-on-surface-variant': '#3F4944',
+        'light-outline': '#6F7973',
+        'light-outline-variant': '#BEC9C2',
+        'light-inverse-surface': '#2D312F',
+        'light-inverse-on-surface': '#EEF2ED',
+        'light-inverse-primary': '#8AD6B5',
+        'dark-primary': '#8AD6B5',
+        'dark-on-primary': '#003827',
+        'dark-primary-container': '#1F6F54',
+        'dark-on-primary-container': '#A2EFCD',
+        'dark-secondary': '#AFCDBE',
+        'dark-on-secondary': '#1B352A',
+        'dark-secondary-container': '#344F43',
+        'dark-on-secondary-container': '#CBEAD9',
+        'dark-tertiary': '#FFB77D',
+        'dark-on-tertiary': '#4D2600',
+        'dark-tertiary-container': '#965000',
+        'dark-on-tertiary-container': '#FFD7BA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101412',
+        'dark-on-background': '#E0E3DF',
+        'dark-surface': '#101412',
+        'dark-surface-dim': '#101412',
+        'dark-surface-bright': '#363A37',
+        'dark-surface-container-lowest': '#0B0F0D',
+        'dark-surface-container-low': '#181C1A',
+        'dark-surface-container': '#1C201E',
+        'dark-surface-container-high': '#272B28',
+        'dark-surface-container-highest': '#323633',
+        'dark-on-surface': '#E0E3DF',
+        'dark-surface-variant': '#3F4944',
+        'dark-on-surface-variant': '#BEC9C2',
+        'dark-outline': '#89938D',
+        'dark-outline-variant': '#3F4944',
+        'dark-inverse-surface': '#E0E3DF',
+        'dark-inverse-on-surface': '#2D312F',
+        'dark-inverse-primary': '#196B50',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '28px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex bg-light-surface text-light-on-surface">
+    <!-- Persistent Left Navigation Rail (kept verbatim across group) -->
+    <aside class="w-[220px] shrink-0 min-h-screen bg-light-surface-container-low border-r border-light-outline-variant flex flex-col justify-between p-gutter-lg">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center gap-gutter-sm px-gutter-sm pt-gutter-xs">
+          <div class="w-7 h-7 rounded-sm bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">graphic_eq</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-title text-title-md text-light-on-surface leading-tight" data-design-text-token="title-md">简记</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant leading-tight" data-design-text-token="mono-sm">MeetingDesk</span>
+          </div>
+        </div>
+
+        <nav aria-label="主导航" class="flex flex-col gap-gutter-xs">
+          <a href="../meeting-list/MeetingList.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-lg">历史纪要</span>
+          </a>
+          <a href="../live-recording/LiveRecording.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mic</span>
+            <span data-design-text-token="label-lg">实时录音</span>
+          </a>
+          <a href="../import-media/ImportMedia.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>
+            <span data-design-text-token="label-lg">导入音视频</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="border-t border-light-outline-variant pt-gutter-md px-gutter-sm flex flex-col gap-gutter-xs">
+        <div class="flex items-center gap-gutter-xs text-success">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">本地转写引擎就绪</span>
+        </div>
+        <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">v1.4.2 · 桌面版</span>
+      </div>
+    </aside>
+
+    <!-- Main Detail Sheet -->
+    <main class="flex-1 min-w-0 p-page-margin">
+      <div class="max-w-[920px] mx-auto flex flex-col gap-gutter-xl">
+        <!-- Contextual Header -->
+        <header class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-md">
+            <a href="../meeting-list/MeetingList.html" class="inline-flex items-center gap-gutter-xs text-light-on-surface-variant hover:text-light-primary font-label text-label-lg transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="label-lg">返回历史纪要</span>
+            </a>
+
+            <div class="flex items-center gap-gutter-sm">
+              <!-- COMPONENT: button-secondary -->
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">复制结论</span>
+              </button>
+
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">导出 Markdown</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Q4 支付改版方案评审</h1>
+              <!-- COMPONENT: badge-success -->
+              <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container">
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">已完成</span>
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-lg font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+              <span data-design-text-token="mono-sm">2026-12-02 14:30</span>
+              <span data-design-text-token="mono-sm">时长 42:18</span>
+              <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">参会人：林致远、周明、陈雪、王磊</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- View Switcher Tabs -->
+        <!-- COMPONENT: tabs-horizontal -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="flex flex-col gap-gutter-xl">
+          <div role="tablist" aria-label="纪要视图切换" class="flex items-center gap-gutter-xl border-b border-light-outline-variant">
+            <button role="tab" id="tab-summary" aria-selected="true" aria-controls="panel-summary" tabindex="0" class="pb-gutter-md border-b-2 border-light-primary text-light-primary font-label text-label-lg transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">结构化摘要与结论</span>
+            </button>
+            <button role="tab" id="tab-transcript" aria-selected="false" aria-controls="panel-transcript" tabindex="-1" class="pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">原文逐字稿</span>
+            </button>
+          </div>
+
+          <!-- Panel 1: Structured Summary & Conclusions -->
+          <div role="tabpanel" id="panel-summary" aria-labelledby="tab-summary" tabindex="0" class="flex flex-col gap-gutter-xl">
+            <!-- 1. Executive Summary -->
+            <section class="bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-lg">
+              <p class="font-body text-body-md text-light-on-surface text-pretty max-w-prose" data-design-text-token="body-md">
+                本次评审明确了 Q4 收银台一期改版的上线边界：优先保障聚合支付与对公转账稳定性，分期通道延后至灰度验证后接入，并统一了异常超时兜底策略。
+              </p>
+            </section>
+
+            <!-- 2. Core Conclusions (Hero Section) -->
+            <!-- COMPONENT: card-elevated -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md">
+              <header class="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
+                <h2 class="font-title text-title-md text-light-on-surface flex items-center gap-gutter-sm" data-design-text-token="title-md">
+                  <span class="w-1.5 h-4 bg-light-primary rounded-sm inline-block"></span>
+                  <span>核心结论</span>
+                </h2>
+                <span class="font-mono text-mono-sm text-light-primary tabular-nums" data-design-text-token="mono-sm">3 项已拍板</span>
+              </header>
+
+              <ol class="flex flex-col divide-y divide-light-outline-variant">
+                <li class="py-gutter-md first:pt-0 last:pb-0 flex items-center gap-gutter-md">
+                  <span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">01</span>
+                  <div class="flex flex-col gap-gutter-xs">
+                    <p class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">收银台首屏仅保留聚合支付与企业对公转账</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant text-pretty" data-design-text-token="body-sm">
+                      第三方分期通道因风控回调链路较长，移出本次一期发布范围，待灰度稳定后作为独立插件上线。
+                    </p>
+                  </div>
+                </li>
+                <li class="py-gutter-md first:pt-0 last:pb-0 flex items-center gap-gutter-md">
+                  <span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">02</span>
+                  <div class="flex flex-col gap-gutter-xs">
+                    <p class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">支付网关接口超时阈值统一收口为 3,000ms</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant text-pretty" data-design-text-token="body-sm">
+                      超时后直接触发前端轮询查单（间隔 2s，最多 3 次），避免重复拉起支付弹窗导致重复扣款。
+                    </p>
+                  </div>
+                </li>
+                <li class="py-gutter-md first:pt-0 last:pb-0 flex items-center gap-gutter-md">
+                  <span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">03</span>
+                  <div class="flex flex-col gap-gutter-xs">
+                    <p class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">灰度发布节奏定为周四 20:00 按 10% 流量切入</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant text-pretty" data-design-text-token="body-sm">
+                      首轮观察 24 小时支付成功率与掉单率指标，若无 P1 级告警，下周一全量放开。
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            </article>
+
+            <!-- 3. Risks & Action Items Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-stretch">
+              <!-- Risks / Open Issues -->
+              <article data-component-id="card-elevated-half" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md">
+                <header class="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
+                  <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">风险与待确认</h2>
+                  <!-- COMPONENT: badge-warning -->
+                  <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-accent-container text-on-accent-container">
+                    <span class="font-label text-label-sm" data-design-text-token="label-sm">2 项关注</span>
+                  </span>
+                </header>
+                <ul class="flex flex-col gap-gutter-md">
+                  <li class="flex flex-col gap-gutter-xs">
+                    <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">老版本 iOS 客户端兼容提示</span>
+                    <p class="font-body text-body-sm text-light-on-surface-variant text-balance" data-design-text-token="body-sm">
+                      v3.2 以下版本不支持新版二维码轮询协议，需确认是否强制弹窗提示升级。
+                    </p>
+                  </li>
+                  <li class="flex flex-col gap-gutter-xs">
+                    <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">对公转账凭证自动核销延迟</span>
+                    <p class="font-body text-body-sm text-light-on-surface-variant text-balance" data-design-text-token="body-sm">
+                      银行回单接口在每日 17:30 后存在约 15 分钟批量延迟，页面文案需补充说明。
+                    </p>
+                  </li>
+                </ul>
+              </article>
+
+              <!-- Action Items -->
+              <article data-component-id="card-elevated-half" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-md">
+                <header class="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
+                  <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">行动项与负责人</h2>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3 项待办</span>
+                </header>
+                <ul class="flex flex-col gap-gutter-md">
+                  <li class="flex items-center gap-gutter-sm">
+                    <input type="checkbox" id="todo-1" class="rounded-sm border-light-outline-variant text-light-primary focus:ring-light-primary">
+                    <label for="todo-1" class="flex flex-col gap-gutter-xs cursor-pointer">
+                      <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">输出支付超时轮询状态机时序图</span>
+                      <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">周明 · 周三 18:00 前</span>
+                    </label>
+                  </li>
+                  <li class="flex items-center gap-gutter-sm">
+                    <input type="checkbox" id="todo-2" class="rounded-sm border-light-outline-variant text-light-primary focus:ring-light-primary">
+                    <label for="todo-2" class="flex flex-col gap-gutter-xs cursor-pointer">
+                      <span class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">补充对公转账到账说明与错误提示文案</span>
+                      <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">林致远 · 周四 12:00 前</span>
+                    </label>
+                  </li>
+                  <li class="flex items-center gap-gutter-sm">
+                    <input type="checkbox" id="todo-3" checked class="rounded-sm border-light-outline-variant text-light-primary focus:ring-light-primary">
+                    <label for="todo-3" class="flex flex-col gap-gutter-xs cursor-pointer">
+                      <span class="font-body text-body-sm text-light-on-surface-variant line-through" data-design-text-token="body-sm">配置灰度 10% 流量开关与告警阈值</span>
+                      <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">陈雪 · 已完成</span>
+                    </label>
+                  </li>
+                </ul>
+              </article>
+            </div>
+          </div>
+
+          <!-- Panel 2: Transcript (Hidden by default) -->
+          <div role="tabpanel" id="panel-transcript" aria-labelledby="tab-transcript" tabindex="0" hidden class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-lg">
+            <article class="flex gap-gutter-lg">
+              <div class="w-24 shrink-0 flex flex-col">
+                <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">林致远</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">00:02:14</span>
+              </div>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty flex-1" data-design-text-token="body-md">
+                今天主要是把 Q4 收银台改版的一期范围定下来。大家先看下聚合支付和分期通道的联调进度。
+              </p>
+            </article>
+            <article class="flex gap-gutter-lg">
+              <div class="w-24 shrink-0 flex flex-col">
+                <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">周明</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">00:04:40</span>
+              </div>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty flex-1" data-design-text-token="body-md">
+                聚合支付和对公转账已经过完集成测试了，但分期通道的风控回调还有两个异常分支没对齐，硬塞进一期风险比较大。
+              </p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('[role="tab"]');
+      var panels = document.querySelectorAll('[role="tabpanel"]');
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var targetId = tab.getAttribute('aria-controls');
+          tabs.forEach(function (t) {
+            var isSelected = t === tab;
+            t.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+            t.setAttribute('tabindex', isSelected ? '0' : '-1');
+            t.classList.toggle('border-light-primary', isSelected);
+            t.classList.toggle('text-light-primary', isSelected);
+            t.classList.toggle('border-transparent', !isSelected);
+            t.classList.toggle('text-light-on-surface-variant', !isSelected);
+          });
+          panels.forEach(function (panel) {
+            if (panel.id === targetId) {
+              panel.removeAttribute('hidden');
+            } else {
+              panel.setAttribute('hidden', '');
+            }
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
