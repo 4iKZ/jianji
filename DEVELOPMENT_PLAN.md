@@ -456,7 +456,7 @@ queued → transcribing → summarizing → saving → completed
 
 #### P3 交付记录
 
-**状态：P3 工程验收通过；真实云验证未执行。** 2026-12-03 在 `feat/dev-stage3` 工作树完成，尚未提交，等待审查后按 P4 流程处理。
+**状态：P3 工程验收通过；真实云验证未执行。** 2026-12-03 在 `feat/dev-stage3` 完成实现与验证，提交 `48c5956`；代码审查发现任务读取未校验状态枚举，已修复并补充回归测试，等待人工审核后按 P4 流程处理。
 
 **环境**：Windows 11 专业工作站版 10.0.22621 x64，Node v24.14.0，npm 11.9.0。
 
@@ -465,7 +465,7 @@ queued → transcribing → summarizing → saving → completed
 | 命令 | 结果 |
 | --- | --- |
 | `npm ci` | 通过，安装 215 个包；仅有上游 `inflight`、`rimraf`、`glob` 弃用警告 |
-| `npm test` | 104 项全部通过，0 失败；较 P2 新增 13 项 |
+| `npm test` | 105 项全部通过，0 失败；较 P2 新增 14 项 |
 | `npm run lint` | 通过，`tsc --noEmit` 无错误 |
 | `npm run build` | 通过，渲染包 284.45 kB（gzip 82.29 kB） |
 | `npm run make` | 通过，Windows x64 Squirrel 安装包与解包版本均已重新生成 |
@@ -487,7 +487,7 @@ queued → transcribing → summarizing → saving → completed
 **实现要点**
 
 - 新增 `jobs.selectDroppedFiles()`（preload 内 `webUtils.getPathForFile`）、`jobs.selectRetryFile()`、`meetings.setActionItemDone()`、`meetings.delete()`、`meetings.exportMarkdown()`。
-- `meetings.list()` 改为 `{ items, corruptCount }`；会议读取校验嵌套逐字稿、证据条目与行动项勾选。
+- `meetings.list()` 改为 `{ items, corruptCount }`；会议读取校验嵌套逐字稿、证据条目与行动项勾选；任务读取校验状态与关注重点枚举，未知值按损坏记录跳过。
 - 完成后清理任务中的源路径与重复逐字稿/纪要，保留快照、幂等标记和清理记录；重启对账执行同一清理。
 - Markdown 纯函数位于 `src/shared/markdown.ts`；导出使用同目录独占临时文件和原子替换，取消无写入。
 - 正式路径移除原型模拟数据、实时录音、悬浮条、模板与 Word 导出；设置页仅保留两家凭据和云处理说明；无桌面桥时显示「请在桌面应用中使用」。
