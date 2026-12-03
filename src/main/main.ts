@@ -1,0 +1,253 @@
+/**
+ * Electron 主进程入口。
+ *
+ * 职责：窗口管理、安全设置、CSP、凭据 IPC、外部导航与新窗口拦截。
+ * 真实的云处理（Gemini 转写/纪要）和本地存储在 P2 接入。
+ *
+ * 安全约束（遵循 Electron 安全指南）：
+ * - contextIsolation: true，预加载运行在隔离世界
+ * - sandbox: true，nodeIntegration: false
+ * - 生产环境限制 CSP、外部导航和新窗口
+ * - 所有 IPC handler 校验发送窗口和参数
+ * - 渲染进程用文本渲染模型输出，模型内容不进入脚本或 HTML 执行环境
+ */
+import { app, BrowserWindow, session, ipcMain } from 'electron';
+import path from 'node:path';
+import { IPC } from '../shared/ipc-channels';
+import type {
+  CredentialStatus,
+  OperationResult,
+  TestKeyResult,
+} from '../shared/credentials';
+import { CredentialStore } from './credentials';
+
+// @electron-forge/plugin-vite 在构建时注入的常量。
+// 渲染进程名为 main_window → MAIN_WINDOW_VITE_DEV_SERVER_URL / MAIN_WINDOW_VITE_NAME
+declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
+declare const MAIN_WINDOW_VITE_NAME: string;
+
+const credentialStore = new CredentialStore();
+let mainWindow: BrowserWindow | null = null;
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 960,
+    minHeight: 600,
+    show: false,
+    backgroundColor: '#F7FAF6',
+    title: '简记 MeetingDesk',
+    webPreferences: {
+      preload: path.join(__dirname, '../build/preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  // 拦截所有新窗口打开请求 —— 禁止渲染进程弹出外部链接或新窗口
+  win.webContents.setWindowOpenHandler(() => {
+    return { action: 'deny' };
+  });
+
+  // 拦截外部导航 —— 开发模式仅允许导航到 Vite dev server，生产模式禁止所有外部导航
+  win.webContents.on('will-navigate', (event, url) => {
+    if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+      // 开发模式：允许导航到 dev server 自身（HMR 刷新）
+      try {
+        const allowed = new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin;
+        const target = new URL(url).origin;
+        if (target !== allowed) {
+          event.preventDefault();
+        }
+      } catch {
+        event.preventDefault();
+      }
+    } else {
+      // 生产模式：禁止所有外部导航
+      event.preventDefault();
+    }
+  });
+
+  win.once('ready-to-show', () => {
+    win.show();
+  });
+
+  // 加载渲染进程入口
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    void win.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+  } else {
+    void win.loadFile(
+      path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`)
+    );
+  }
+
+  return win;
+}
+
+/**
+ * 设置 Content-Security-Policy。
+ *
+ * 生产环境：严格 CSP，仅允许同源资源。
+ *   - connect-src 'self'：云请求由主进程发起，渲染进程不需要直接联网
+ *   - 字体/图标随包分发，font-src 不需要 https
+ * 开发环境：放宽以支持 Vite HMR（eval、inline、ws）。
+ */
+function setupContentSecurityPolicy(): void {
+  const isDev = !app.isPackaged;
+
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const csp = isDev
+      ? [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+          "style-src 'self' 'unsafe-inline'",
+          "font-src 'self' data:",
+          "img-src 'self' data:",
+          "connect-src 'self' ws: http://localhost:* http://127.0.0.1:*",
+          "media-src 'self' blob:",
+          "object-src 'none'",
+          "base-uri 'self'",
+        ].join('; ')
+      : [
+          "default-src 'self'",
+          "script-src 'self'",
+          "style-src 'self' 'unsafe-inline'",
+          "font-src 'self' data:",
+          "img-src 'self' data:",
+          "connect-src 'self'",
+          "media-src 'self' blob:",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "frame-src 'none'",
+        ].join('; ');
+
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
+}
+
+/**
+ * 注册 IPC 处理器。
+ *
+ * 每个 handler 校验：
+ * - 发送者必须是主窗口（防止其他窗口或 frame 调用）
+ * - 参数类型与长度
+ */
+function registerIpcHandlers(): void {
+  // 校验发送者是否为主窗口
+  const isFromMainWindow = (sender: Electron.WebContents): boolean => {
+    return mainWindow !== null && sender.id === mainWindow.webContents.id;
+  };
+
+  ipcMain.handle(
+    IPC.GET_CREDENTIAL_STATUS,
+    (event): CredentialStatus => {
+      if (!isFromMainWindow(event.sender)) {
+        return { configured: false };
+      }
+      return { configured: credentialStore.isConfigured() };
+    }
+  );
+
+  ipcMain.handle(
+    IPC.SAVE_API_KEY,
+    (event, apiKey: unknown): OperationResult => {
+      if (!isFromMainWindow(event.sender)) {
+        return { success: false, error: 'unauthorized_sender' };
+      }
+      if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
+        return { success: false, error: 'invalid_input' };
+      }
+      const ok = credentialStore.save(apiKey);
+      return ok
+        ? { success: true }
+        : { success: false, error: 'save_failed' };
+    }
+  );
+
+  ipcMain.handle(
+    IPC.CLEAR_API_KEY,
+    (event): OperationResult => {
+      if (!isFromMainWindow(event.sender)) {
+        return { success: false, error: 'unauthorized_sender' };
+      }
+      const ok = credentialStore.clear();
+      return ok
+        ? { success: true }
+        : { success: false, error: 'clear_failed' };
+    }
+  );
+
+  ipcMain.handle(
+    IPC.TEST_API_KEY,
+    (event, apiKey: unknown): TestKeyResult => {
+      if (!isFromMainWindow(event.sender)) {
+        return { ok: false, category: 'unknown', message: 'unauthorized_sender' };
+      }
+      if (typeof apiKey !== 'string' || apiKey.trim().length === 0) {
+        return {
+          ok: false,
+          category: 'invalid_format',
+          message: '密钥不能为空',
+        };
+      }
+      const key = apiKey.trim();
+
+      // P1 阶段：仅做本地格式校验。
+      // Gemini API 密钥通常以 "AIza" 开头，长度约 39 字符。
+      // 真实连通性测试（调用 Gemini API list models）在 P2 接入后实现。
+      if (!key.startsWith('AIza') || key.length < 20) {
+        return {
+          ok: false,
+          category: 'invalid_format',
+          message: '密钥格式不正确，Gemini API 密钥通常以 AIza 开头',
+        };
+      }
+
+      return {
+        ok: true,
+        category: 'ok',
+        message:
+          '密钥格式校验通过（当前为本地格式检查，真实连通性测试将在接入 Gemini 后提供）',
+      };
+    }
+  );
+}
+
+// 单实例锁：防止多开
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    setupContentSecurityPolicy();
+    registerIpcHandlers();
+    mainWindow = createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        mainWindow = createWindow();
+      }
+    });
+  });
+}
+
+app.on('window-all-closed', () => {
+  // Windows/Linux 关闭所有窗口时退出应用
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

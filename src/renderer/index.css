@@ -57,12 +57,12 @@
   --spacing-section: 32px;
   --spacing-page-margin: 28px;
 
-  --font-display: "Space Grotesk", "Noto Sans SC", sans-serif;
-  --font-headline: "Noto Sans SC", "Space Grotesk", sans-serif;
-  --font-title: "Noto Sans SC", "Space Grotesk", sans-serif;
-  --font-body: "Noto Sans SC", "Space Grotesk", sans-serif;
-  --font-label: "Noto Sans SC", "Space Grotesk", sans-serif;
-  --font-mono: "Space Mono", "Noto Sans SC", monospace;
+  --font-display: "Space Grotesk", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-headline: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Space Grotesk", sans-serif;
+  --font-title: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Space Grotesk", sans-serif;
+  --font-body: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Space Grotesk", sans-serif;
+  --font-label: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Space Grotesk", sans-serif;
+  --font-mono: "Space Mono", "Microsoft YaHei", monospace;
 
   --text-display-lg: 36px;
   --text-display-lg--line-height: 44px;
@@ -124,6 +124,9 @@
 }
 
 .material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
   display: inline-block;
   width: 1em;
   height: 1em;
