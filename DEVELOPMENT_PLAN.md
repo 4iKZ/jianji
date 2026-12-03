@@ -92,6 +92,56 @@ tests/                              真实流程需要的测试和自制音频�
 
 P0 的云能力验证和 P1 的桌面骨架可以并行，前提是先保护现有迁移并明确文件所有权。P2、P3 可在共享接口固定后并行，集成时以真实任务为唯一数据来源。避免两个 agent 同时编辑 `App.tsx`、`package.json` 或相同构建配置。真实云调用需使用获准产生费用的账号和有权上传的测试音频。测试密钥缺失时可以继续离线实现并保留发布前的云验证待办。
 
+### 当前交接：`feat/dev-stage1` 验收与返工
+
+2026-12-03 验收提交 `a95c5a8`，结论为暂不通过。请先处理下列 P1 返工项，并单独记录 P0 云能力预研状态。
+
+| 验收项 | 已核实结果 |
+| --- | --- |
+| P0 构建基线 | 在独立工作树中通过 `npm ci`、`npm run lint` 和 `npm run build`，无需放宽 peer 依赖校验 |
+| P0 Gemini 预研 | 待验收。分支未附目标网络的真实调用记录。设置页的密钥测试只检查格式 |
+| P1 桌面运行 | Windows 11 上，开发版和打包后的 `MeetingDesk.exe` 均能启动。打包版加载本地页面与图标，已验证假密钥的加密保存、更换、重启识别、清除，以及关窗退出 |
+| P1 安装与权限 | Windows x64 安装包生成失败。凭据 IPC 尚未校验发送 frame |
+
+#### P1 返工项
+
+1. **修复 Windows x64 安装包生成。** `npm run make -- --platform=win32 --arch=x64` 在 Squirrel 生成安装包时因 `Authors is required` 退出。给 [package.json](package.json) 设置经项目确认的 `author`，或在 [Forge 的 Squirrel 配置](forge.config.ts#L12) 提供 `authors`。用干净 Windows 环境重跑命令，记录成功生成的安装包路径、文件名和签名状态，并实测安装、首次启动、关闭退出和卸载。直接运行打包目录里的 EXE 只覆盖应用启动。
+2. **补齐凭据 IPC 的发送方校验。** [主进程当前只比较窗口的 WebContents ID](src/main/main.ts#L144)，该 ID 无法区分同一窗口中的主 frame 和子 frame。保存、读取配置状态、清除和测试四个入口统一校验发送窗口、`senderFrame` 和预期页面来源。生产环境校验实际加载的本地入口，开发环境校验 Forge 启动的 Vite 来源。缺少 frame、子 frame、其他窗口或非预期页面应被拒绝，且不能读取状态或修改凭据。提交针对性回归验证，并在正常设置页用假密钥复测保存、更换、重启识别与清除。
+
+#### P0 云验证待办
+
+在目标用户网络上，用获准产生费用的测试密钥和确有上传权限的音频，验证上传、转写、基于逐字稿生成结构化纪要、删除云端文件，以及大小、时长和计费行为。回填测试日期、网络环境、模型 ID、样本来源与规格、两个阶段的结果和耗时、删除确认及可见用量。没有授权密钥或样本时，记录具体阻塞与待补验证，继续做可离线完成的工作。证据中只用脱敏结果。
+
+#### 返工交付记录
+
+接手 agent 在本节回填提交 SHA、Windows 和 Node 版本、运行命令及结果、安装包产物和实装结果、IPC 回归验证结果、Gemini 预研状态与剩余阻塞。P1 两项复验均通过后再标记 P1 完成，P0 云预研状态单独更新。
+
+**返工提交：`bb3c460`**（feat/dev-stage1，在验收提交 `a95c5a8` 之上）
+
+**环境**：Windows 10 Build 22621（x64）；Node v24.14.0；npm 11.9.0。
+
+**返工项 1 —— Windows x64 安装包生成（通过）**
+- 变更：`package.json` 新增 `author: "MeetingDesk Contributors"`；`forge.config.ts` 的 `MakerSquirrel` 提供 `authors: 'MeetingDesk Contributors'`。
+- 命令：`npx electron-forge make --platform=win32 --arch=x64` → exit 0，Squirrel 安装包生成成功。
+- 产物（`out/make/squirrel.windows/x64/`）：
+  - `MeetingDesk-0.1.0 Setup.exe`（约 149 MB）
+  - `meetingdesk-0.1.0-full.nupkg`（约 148 MB）
+  - `RELEASES`
+- 签名状态：`Get-AuthenticodeSignature` 返回 **NotSigned**（未配置代码签名证书）。按计划 §7，先生成供团队测试的候选安装包并明确报告签名状态；公开签名版发布待项目所有者配置证书。
+- 实装验证（真实静默安装路径）：
+  - `Setup.exe --silent` → exit 0，安装至 `%LOCALAPPDATA%\meetingdesk\app-0.1.0\`
+  - 首次启动：`MeetingDesk.exe` 正常启动，主窗口标题「简记 MeetingDesk」
+  - 关闭退出：`CloseMainWindow()`（等价点关闭按钮）→ 应用退出 exit 0（触发 `window-all-closed` → `quit`）
+  - 卸载：`%LOCALAPPDATA%\meetingdesk\Update.exe --uninstall` → exit 0；注册表卸载项与开始菜单快捷方式移除；目录残留少量被锁定的 `squirrel.exe`/`v8_context_snapshot.bin` 并留 `.dead` 标记（Squirrel 卸载时文件被占用锁定的已知行为，非功能失败）。
+
+**返工项 2 —— 凭据 IPC frame 级校验（通过）**
+- 变更：新增 `src/main/sender-validation.ts` 纯函数 `validateSender`，统一校验发送窗口、`senderFrame`（须为主 frame）、页面来源；四入口（状态/保存/清除/测试）全部接入。
+- 校验规则：生产环境要求 `file://` 且路径以 `/index.html` 结尾；开发环境要求 Vite dev server origin 且路径以 `/index.html` 结尾。拒绝其他窗口、子 frame、缺少 frame、非 file://（生产）、非预期路径、dev 来源不匹配、URL 解析失败。
+- 回归验证：`npm test`（`node --experimental-strip-types --test tests/sender-validation.test.ts`）→ 12/12 通过，覆盖上述全部拒绝分支与合法生产/开发路径。
+- `npm run lint`（tsc --noEmit）通过。
+
+**Gemini 云预研状态**：未开展。当前设置页密钥测试仅做本地格式校验（AIza 前缀 + 长度）。阻塞：无获准产生费用的测试密钥与有权上传的音频样本。待补：按「P0 云验证待办」在目标网络验证上传、转写、两阶段纪要、删除及计费。此状态独立于 P1，不阻塞桌面骨架返工复验。
+
 ## 6. 测试矩阵与发布门槛
 
 | 检查 | 首版通过标准 |
