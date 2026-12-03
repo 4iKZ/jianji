@@ -511,3 +511,24 @@ queued → transcribing → summarizing → saving → completed
 - 仅剩损坏会议时，历史页继续显示损坏数量。计数以本次扫描为准，无法读取目录时保留上次可读结果并提示。任务刷新请求单次在途，写操作完成后的刷新会补跑。缺密钥去设置再返回时保留待提交文件，不自动重发。
 - 工程门禁通过：`npm ci`、`npm test`（106 项）、`npm run lint`、`npm run build`、Windows x64 Squirrel 打包。打包应用使用独立临时用户目录，通过界面复验混选文件、未确认时禁止提交、缺密钥提示、选中文件保留、证据定位、行动项落盘、删除和重启。混选用本机真实文件调用拖放控件处理器，鼠标拖放见上方待办。
 - 独立 IPC 复测覆盖另存为取消、未确认目标保护、UTF-8 导出、逐字稿开关、替换失败清理和子 frame 拦截。原生对话框交互沿用上方交付报告证据。本轮未重做真实收费请求、账单核对、签名和干净 Windows 安装。P4 从含本轮修复的 `main` 接手。
+
+## 11. 第四阶段内测交付（P4）
+
+2026-12-03 在 `main` 生成 Windows x64 内测候选包。Windows 工作流从锁文件安装依赖，运行测试、类型检查、构建、Squirrel 打包及安装事件回归，归档安装包和 SHA-256。安装、BYOK、数据流向、开发和内测检查见 [README](README.md)。公开分发需由项目所有者确认签名和许可。
+
+| 检查 | 结果 |
+| --- | --- |
+| 工程门禁 | Windows 11 x64 Build 22621、Node v24.14.0、npm 11.9.0。`npm ci`、`npm test`（106 项）、`npm run lint`、`npm run build` 和 Windows x64 `npm run make` 通过 |
+| GitHub Windows CI | `.github/workflows/windows.yml` 通过 `actionlint` v1.7.12，本机验证同一组构建步骤及产物校验。待授权推送后确认 GitHub 托管运行 |
+| Squirrel 安装事件 | 旧包安装后无开始菜单快捷方式，`--squirrel-obsolete` 会启动常规应用。接入 Squirrel 事件处理后，安装返回 0、快捷方式生成、`--squirrel-obsolete` 退出 0 且不启动常规窗口。打包的未安装版本也通过同一事件检查 |
+| 本机安装版 | 独立用户数据目录启动，运行时 `PATH` 仅含 Windows 系统目录。空历史、两家测试凭据保存和清除、原生对话框选择中文名 WAV、未确认不入队均通过 |
+| 本机纪要与原生导出 | 用本地已知内容夹具复验重启后读取、证据定位、行动项勾选落盘。原生另存为取消和 UTF-8 Markdown 保存均通过，默认省略逐字稿。删除会议后记录消失 |
+| 本机卸载 | Squirrel 卸载返回 0，已安装可执行文件、卸载注册项与开始菜单快捷方式均移除 |
+
+安装包位于 `out/make/squirrel.windows/x64/MeetingDesk-0.1.0 Setup.exe`，大小 156,281,344 字节，Authenticode 状态为 `NotSigned`。同目录提供 `SHA256SUMS.txt`，复算 SHA-256 一致。
+
+```text
+522d96d6933976f06b6e265f7cf05b41c23ea29e0b046888f9d226ec98fad09e  MeetingDesk-0.1.0 Setup.exe
+```
+
+本轮真实云请求为 0，未核对账单。P2 已验证合成 WAV 的两家真实接口。安装版从录音到真实纪要和导出，仍需获准计费的账号和录音。当前 Windows 11 主机已有开发工具，Windows Sandbox 未启用，仍需在干净 Windows 11 x64 机器独立验收。签名状态和费用佐证均为公开分发前的待确认项。

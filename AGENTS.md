@@ -32,6 +32,6 @@ Electron 45、React 19、TypeScript 7、Vite 8、Tailwind CSS 4、electron-forge
 
 - 截至 2026-12-03，P1—P3 已合入 `main`。P3 独立复验通过 106 项测试、类型检查、构建、Windows x64 打包和离线烟测。
 - P2 已验证合成 WAV 的真实双服务链路。P3 打包界面的收费链路、真人多人、含语音 MP3、长文件和账单仍待验证。
-- 下一步按 `DEVELOPMENT_PLAN.md` 第 5 节进入 P4，完成 Windows CI、README、安装包签名与干净 Windows 11 安装验收。
+- P4 已配置 Windows CI 和 README，未签名内测包通过本机安装、原生导入/导出与卸载。托管 CI、安装版真实云链路、签名和干净 Windows 11 安装记录见 `DEVELOPMENT_PLAN.md` 第 11 节。
 
 完整计划、接口契约、阶段交付记录与验证边界见 `DEVELOPMENT_PLAN.md`；本文件只保留长期有效的入口信息，不重复阶段日志。

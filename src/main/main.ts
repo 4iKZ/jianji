@@ -12,6 +12,7 @@
  * - 渲染进程用文本渲染模型输出，模型内容不进入脚本或 HTML 执行环境
  */
 import { app, BrowserWindow, session } from 'electron';
+import squirrelStartup from 'electron-squirrel-startup';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CredentialStore } from './credentials.ts';
@@ -136,10 +137,10 @@ function setupContentSecurityPolicy(): void {
   });
 }
 
-// 单实例锁：防止多开
-const gotLock = app.requestSingleInstanceLock();
+// 安装器正在维护快捷方式时，等待其结束，不启动常规窗口。
+const gotLock = !squirrelStartup && app.requestSingleInstanceLock();
 if (!gotLock) {
-  app.quit();
+  if (!squirrelStartup) app.quit();
 } else {
   app.on('second-instance', () => {
     if (mainWindow) {
